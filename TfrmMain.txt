@@ -1,0 +1,406 @@
+object frmMain: TfrmMain
+  Left = 310
+  Top = 186
+  BorderStyle = bsNone
+  Caption = 'frmMain'
+  ClientHeight = 649
+  ClientWidth = 831
+  Color = clBtnFace
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -11
+  Font.Name = 'MS Sans Serif'
+  Font.Style = []
+  KeyPreview = True
+  OldCreateOrder = False
+  PopupMenu = PopupMenu
+  OnCloseQuery = FormCloseQuery
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  OnMouseDown = FormMouseDown
+  OnShow = FormShow
+  PixelsPerInch = 96
+  TextHeight = 13
+  object imgTree: TImage
+    Left = 240
+    Top = 8
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/imgTree.png
+    Transparent = True
+  end
+  object dot1: TImage
+    Left = 576
+    Top = 504
+    Width = 24
+    Height = 24
+    AutoSize = True
+    Picture.Data = assets/dot1.png
+    Transparent = True
+  end
+  object dot2: TImage
+    Left = 608
+    Top = 504
+    Width = 24
+    Height = 24
+    AutoSize = True
+    Picture.Data = assets/dot2.png
+    Transparent = True
+  end
+  object dot3: TImage
+    Left = 640
+    Top = 504
+    Width = 24
+    Height = 24
+    AutoSize = True
+    Picture.Data = assets/dot3.png
+    Transparent = True
+  end
+  object dot4: TImage
+    Left = 672
+    Top = 504
+    Width = 24
+    Height = 24
+    AutoSize = True
+    Picture.Data = assets/dot4.png
+    Transparent = True
+  end
+  object dot5: TImage
+    Left = 704
+    Top = 504
+    Width = 24
+    Height = 24
+    AutoSize = True
+    Picture.Data = assets/dot5.png
+    Transparent = True
+  end
+  object dot6: TImage
+    Left = 576
+    Top = 544
+    Width = 35
+    Height = 35
+    AutoSize = True
+    Picture.Data = assets/dot6.png
+    Transparent = True
+  end
+  object dot7: TImage
+    Left = 616
+    Top = 544
+    Width = 35
+    Height = 35
+    AutoSize = True
+    Picture.Data = assets/dot7.png
+    Transparent = True
+  end
+  object dot8: TImage
+    Left = 656
+    Top = 544
+    Width = 35
+    Height = 35
+    AutoSize = True
+    Picture.Data = assets/dot8.png
+    Transparent = True
+  end
+  object dot9: TImage
+    Left = 696
+    Top = 544
+    Width = 35
+    Height = 35
+    AutoSize = True
+    Picture.Data = assets/dot9.png
+    Transparent = True
+  end
+  object dot10: TImage
+    Left = 736
+    Top = 544
+    Width = 35
+    Height = 35
+    AutoSize = True
+    Picture.Data = assets/dot10.png
+    Transparent = True
+  end
+  object Star1: TImage
+    Left = 576
+    Top = 584
+    Width = 19
+    Height = 20
+    AutoSize = True
+    Picture.Data = assets/Star1.png
+    Transparent = True
+  end
+  object Star2: TImage
+    Left = 600
+    Top = 584
+    Width = 19
+    Height = 20
+    AutoSize = True
+    Picture.Data = assets/Star2.png
+    Transparent = True
+  end
+  object Star3: TImage
+    Left = 624
+    Top = 584
+    Width = 19
+    Height = 20
+    AutoSize = True
+    Picture.Data = assets/Star3.png
+    Transparent = True
+  end
+  object Star4: TImage
+    Left = 648
+    Top = 584
+    Width = 19
+    Height = 20
+    AutoSize = True
+    Picture.Data = assets/Star4.png
+    Transparent = True
+  end
+  object Star5: TImage
+    Left = 672
+    Top = 584
+    Width = 19
+    Height = 20
+    AutoSize = True
+    Picture.Data = assets/Star5.png
+    Transparent = True
+  end
+  object Star6: TImage
+    Left = 696
+    Top = 584
+    Width = 19
+    Height = 20
+    AutoSize = True
+    Picture.Data = assets/Star6.png
+    Transparent = True
+  end
+  object img1_1: TImage
+    Left = 8
+    Top = 344
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img1_1.png
+    Transparent = True
+  end
+  object img1_2: TImage
+    Left = 24
+    Top = 360
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img1_2.png
+    Transparent = True
+  end
+  object img1_3: TImage
+    Left = 40
+    Top = 376
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img1_3.png
+    Transparent = True
+  end
+  object img1_4: TImage
+    Left = 56
+    Top = 392
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img1_4.png
+    Transparent = True
+  end
+  object img1_5: TImage
+    Left = 72
+    Top = 408
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img1_5.png
+    Transparent = True
+  end
+  object img2_1: TImage
+    Left = 280
+    Top = 344
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img2_1.png
+    Transparent = True
+  end
+  object img2_2: TImage
+    Left = 296
+    Top = 360
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img2_2.png
+    Transparent = True
+  end
+  object img2_3: TImage
+    Left = 312
+    Top = 376
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img2_3.png
+    Transparent = True
+  end
+  object img2_4: TImage
+    Left = 328
+    Top = 392
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img2_4.png
+    Transparent = True
+  end
+  object img2_5: TImage
+    Left = 344
+    Top = 408
+    Width = 180
+    Height = 240
+    AutoSize = True
+    Picture.Data = assets/img2_5.png
+    Transparent = True
+  end
+  object imgStar: TImage
+    Left = 40
+    Top = 288
+    Width = 38
+    Height = 36
+    AutoSize = True
+    Picture.Data = assets/imgStar.png
+    Transparent = True
+  end
+  object PopupMenu: TPopupMenu
+    Left = 776
+    Top = 504
+    object pmiAbout: TMenuItem
+      Caption = 'More Christmas Tree...'
+      Default = True
+      OnClick = pmiAboutClick
+    end
+    object N1: TMenuItem
+      Caption = '-'
+    end
+    object Options1: TMenuItem
+      Caption = 'Options'
+      object pmiGarland: TMenuItem
+        AutoCheck = True
+        Caption = 'Garland'
+        Checked = True
+        OnClick = pmiGarlandClick
+      end
+      object pmiStars: TMenuItem
+        AutoCheck = True
+        Caption = 'Stars'
+        Checked = True
+        OnClick = pmiStarsClick
+      end
+      object pmiCircles: TMenuItem
+        AutoCheck = True
+        Caption = 'Animation'
+        OnClick = pmiCirclesClick
+      end
+    end
+    object ransparent1: TMenuItem
+      Caption = 'Transparent'
+      object pmi0: TMenuItem
+        AutoCheck = True
+        Caption = '0%'
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi0Click
+      end
+      object pmi10: TMenuItem
+        AutoCheck = True
+        Caption = '10%'
+        Checked = True
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi10Click
+      end
+      object pmi20: TMenuItem
+        AutoCheck = True
+        Caption = '20%'
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi20Click
+      end
+      object pmi30: TMenuItem
+        AutoCheck = True
+        Caption = '30%'
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi30Click
+      end
+      object pmi40: TMenuItem
+        AutoCheck = True
+        Caption = '40%'
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi40Click
+      end
+      object pmi50: TMenuItem
+        AutoCheck = True
+        Caption = '50%'
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi50Click
+      end
+      object pmi60: TMenuItem
+        AutoCheck = True
+        Caption = '60%'
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi60Click
+      end
+      object pmi70: TMenuItem
+        AutoCheck = True
+        Caption = '70%'
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi70Click
+      end
+      object pmi80: TMenuItem
+        AutoCheck = True
+        Caption = '80%'
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi80Click
+      end
+      object pmi90: TMenuItem
+        AutoCheck = True
+        Caption = '90%'
+        GroupIndex = 1
+        RadioItem = True
+        OnClick = pmi90Click
+      end
+    end
+    object pmiOnTop: TMenuItem
+      AutoCheck = True
+      Caption = 'OnTop'
+      Checked = True
+      OnClick = pmiOnTopClick
+    end
+    object pmiStartUp: TMenuItem
+      AutoCheck = True
+      Caption = 'Start Christmas tree when I start Windows'
+      Checked = True
+    end
+    object N2: TMenuItem
+      Caption = '-'
+    end
+    object pmiExit: TMenuItem
+      Caption = 'Exit'
+      OnClick = pmiExitClick
+    end
+  end
+  object TimerGarland: TTimer
+    Interval = 40
+    OnTimer = TimerGarlandTimer
+    Left = 744
+    Top = 504
+  end
+end
