@@ -4,18 +4,28 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag, e.g. v1.1.0
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.release_tag || github.ref_name }}
 
 jobs:
   package:
     runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.release_tag || github.ref_name }}
       - name: Build and verify Windows package
         shell: powershell
         run: .\package.ps1
@@ -24,5 +34,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME dist/ChristmasTree.exe dist/ChristmasTree.zip dist/SHA256SUMS.txt --verify-tag --generate-notes --title "Christmas Tree $env:GITHUB_REF_NAME"
+          gh release create $env:RELEASE_TAG dist/ChristmasTree.exe dist/ChristmasTree.zip dist/SHA256SUMS.txt --verify-tag --generate-notes --title "Christmas Tree $env:RELEASE_TAG"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
