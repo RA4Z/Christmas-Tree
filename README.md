@@ -12,6 +12,10 @@ Uma cena começa a cada 15 minutos por padrão. Na primeira, o Grinch derruba a 
 
 O cordão pisca na borda superior de cada monitor e usa o tamanho pequeno por padrão. Clique com o botão direito na árvore e abra **Christmas Lights** para ligar ou desligar as luzes e ajustar **Size** e **Speed**. O cordão deixa os cliques passarem para as janelas atrás dele.
 
+Abra **Painel de controle** pelo menu da árvore ou pelo ícone na área de notificação do Windows. Escolha um monitor para a árvore, deixe a posição automática ou oculte a árvore. Na tabela, marque separadamente os monitores que devem receber neve e luzes. A cena do cordão percorre somente os monitores marcados para luzes.
+
+A neve começa desativada. Marque **Ativar neve** para usar o efeito e ajuste a quantidade, o tamanho, a velocidade e o vento. O vento negativo sopra à esquerda, o positivo à direita. **Acumular neve na base dos monitores** deixa os flocos formarem uma camada que derrete aos poucos. A neve permite clicar nas janelas por baixo.
+
 No menu **Grinch**, use **Play now** para assistir à cena da árvore e **Play lights scene** para assistir à cena das luzes. Use **Repeat every** para escolher 1, 3, 5 ou 15 minutos, ou desmarque **Repeat automatically** para iniciar as cenas manualmente. Ao atualizar, o antigo intervalo de 1 minuto passa para 15 minutos. As escolhas de 3 ou 5 minutos continuam valendo.
 
 ## Compilar
@@ -33,6 +37,7 @@ O script usa o compilador do .NET Framework 4.x instalado no Windows e incorpora
 - `SceneFrameClock.cs` usa um temporizador de alta resolução do Windows durante a cena, com um intervalo de 16 ms. Em sistemas sem esse recurso, a cena usa o temporizador do Windows Forms.
 - `ChristmasLights.cs` reimplementa os padrões e velocidades de `ChristmasGarlandLight.exe` em C#. Os 72 arquivos `assets/lights-*.png` são imagens extraídas do formulário Delphi do executável fornecido no ZIP.
 - `LightsScene.cs` organiza a travessia entre monitores pela posição de suas bordas e usa o mesmo percurso para a queda e a reposição das luzes.
+- `DesktopSettingsForm.cs` configura os monitores e a neve. `DesktopSnow.cs` renderiza os flocos e o acúmulo por monitor.
 - `assets\` contém 29 PNGs e o ícone extraídos do executável.
 - `TfrmMain.dfm` é o recurso binário original do formulário Delphi. `TfrmMain.txt` apresenta o conteúdo em texto com referências aos PNGs.
 

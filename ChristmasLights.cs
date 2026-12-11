@@ -34,7 +34,8 @@ internal sealed class ChristmasLights : IDisposable
     private int normalInterval;
     private readonly Stopwatch sceneWatch = new Stopwatch();
     private LightsScene scene;
-    private LightOverlay actor;
+    private DesktopOverlay actor;
+    private string[] excluded = new string[0];
     public event Action SceneEnded;
     public bool IsPlaying { get { return scene != null; } }
 
@@ -68,8 +69,9 @@ internal sealed class ChristmasLights : IDisposable
             Refresh();
     }
 
-    public void Configure(bool enabled, int selectedSize, int interval)
+    public void Configure(bool enabled, int selectedSize, int interval, string[] excludedMonitors)
     {
+        excluded = excludedMonitors;
         if (!enabled)
         {
             Hide();
@@ -103,7 +105,7 @@ internal sealed class ChristmasLights : IDisposable
         {
             var monitors = Array.ConvertAll(strips, strip => strip.MonitorBounds);
             scene = new LightsScene(monitors);
-            actor = new LightOverlay(new Size(480, 248));
+            actor = new DesktopOverlay(new Size(480, 320));
             sceneWatch.Restart();
             if (!Refresh() || !IsPlaying)
                 return false;
@@ -127,7 +129,7 @@ internal sealed class ChristmasLights : IDisposable
     {
         try
         {
-            Screen[] screens = Screen.AllScreens;
+            Screen[] screens = Array.FindAll(Screen.AllScreens, screen => Array.IndexOf(excluded, screen.DeviceName) < 0);
             if (!MatchesLayout(screens))
             {
                 FinishScene(false, true);
@@ -261,65 +263,7 @@ internal sealed class ChristmasLights : IDisposable
         ReleaseBulbs();
     }
 
-    private class LightOverlay : Form
-    {
-        public LayeredWindow Surface { get; private set; }
-
-        public LightOverlay(Size size)
-        {
-            FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.Manual;
-            AutoScaleMode = AutoScaleMode.None;
-            TopMost = true;
-            SetSurfaceSize(size);
-        }
-
-        protected void SetSurfaceSize(Size size)
-        {
-            if (Surface != null && Surface.Bitmap.Size == size)
-                return;
-            var replacement = new LayeredWindow(size.Width, size.Height);
-            if (Surface != null)
-                Surface.Dispose();
-            Surface = replacement;
-            Size = size;
-        }
-
-        public void Present(Point position)
-        {
-            if (!Visible)
-                Location = position;
-            Surface.Present(Handle, position, 255);
-            if (!Visible)
-                Show();
-        }
-
-        protected override bool ShowWithoutActivation { get { return true; } }
-
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                const int transparent = 0x00000020;
-                const int toolWindow = 0x00000080;
-                const int layered = 0x00080000;
-                const int noActivate = 0x08000000;
-                var result = base.CreateParams;
-                result.ExStyle |= transparent | toolWindow | layered | noActivate;
-                return result;
-            }
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && !IsDisposed && Surface != null)
-                Surface.Dispose();
-            base.Dispose(disposing);
-        }
-    }
-
-    private sealed class LightStrip : LightOverlay
+    private sealed class LightStrip : DesktopOverlay
     {
         private readonly int[] bulbs;
         private readonly int spacing;

@@ -125,6 +125,17 @@ internal sealed class LightsScene
         if (!reindeer && elapsed > Entrance + crossing + 420)
             return;
 
+        using (var visible = new Region())
+        {
+            visible.MakeEmpty();
+            foreach (Leg leg in legs)
+            {
+                Rectangle screen = leg.Bounds;
+                screen.Offset(-origin.X, -origin.Y);
+                visible.Union(screen);
+            }
+            graphics.SetClip(visible, CombineMode.Intersect);
+        }
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         if (reindeer)
             DrawReindeer(graphics, bulbs, elapsed, point.X - origin.X, point.Y - origin.Y, sign);
@@ -170,12 +181,12 @@ internal sealed class LightsScene
         GraphicsState state = graphics.Save();
         graphics.TranslateTransform(x, y + 5);
         graphics.ScaleTransform(sign, 1);
-        graphics.RotateTransform(25 * swing - 9);
+        graphics.RotateTransform(21 * swing - 6);
         using (var cable = new Pen(Color.FromArgb(255, 103, 155, 73), 2.8f))
-            graphics.DrawBezier(cable, 0, 0, 9, 17, 2, 39, 2, 59);
-        DrawBulb(graphics, bulbs[5], 3, 25, 0.36f);
+            graphics.DrawBezier(cable, 0, 0, 12, 39, -5, 90, 2, 128);
+        DrawBulb(graphics, bulbs[5], 3, 69, 0.45f);
         var pose = GrinchSprites.Hanging(phase);
-        graphics.TranslateTransform(-60, 39);
+        graphics.TranslateTransform(-60, 108);
         graphics.ScaleTransform(0.91f, 0.91f);
         graphics.TranslateTransform(-24, -8);
         GrinchSprites.DrawGrinch(graphics, pose, 4 * swing, true);
@@ -191,13 +202,17 @@ internal sealed class LightsScene
         graphics.ScaleTransform(sign, 1);
         graphics.ScaleTransform(1.23f, 1.23f);
         float height = (102 + bounce) / 1.23f;
+        PointF mouth = GrinchSprites.ReindeerMouth(phase);
+        var dip = new PointF(mouth.X + 22, 60);
+        var trailing = new PointF(-105, 65);
+        var tip = new PointF(-148, -height);
         using (var cable = new Pen(Color.FromArgb(255, 112, 155, 73), 2.4f))
-            graphics.DrawBezier(cable, -24, 4, -70, 36, -99, -20, -148, -height);
+            graphics.DrawBezier(cable, mouth, dip, trailing, tip);
         for (int index = 1; index <= 5; index++)
         {
             float t = index / 6f, u = 1 - t;
-            float bx = -24 * u * u * u - 210 * u * u * t - 297 * u * t * t - 148 * t * t * t;
-            float by = 4 * u * u * u + 108 * u * u * t - 60 * u * t * t - height * t * t * t;
+            float bx = mouth.X * u * u * u + 3 * dip.X * u * u * t + 3 * trailing.X * u * t * t + tip.X * t * t * t;
+            float by = mouth.Y * u * u * u + 3 * dip.Y * u * u * t + 3 * trailing.Y * u * t * t + tip.Y * t * t * t;
             DrawBulb(graphics, bulbs[(index * 3) % bulbs.Length], bx, by, 0.45f);
         }
         GrinchSprites.DrawReindeer(graphics, phase);

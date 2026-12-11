@@ -171,6 +171,13 @@ internal static class GrinchSprites
         }
     }
 
+    internal static PointF ReindeerMouth(double phase)
+    {
+        double angle = 4 * Math.Cos(phase) * Math.PI / 180;
+        return new PointF(36 + (float)(37 * Math.Cos(angle) - 10 * Math.Sin(angle)),
+            -32 + (float)(37 * Math.Sin(angle) + 10 * Math.Cos(angle)));
+    }
+
     private static void DeerLeg(Graphics graphics, Color color, float x, float y, int direction, float swing, float curl)
     {
         float kneeX = x + direction * (13 + 7 * swing);
