@@ -178,6 +178,42 @@ internal static class GrinchSprites
             -32 + (float)(37 * Math.Sin(angle) + 10 * Math.Cos(angle)));
     }
 
+    internal static void DrawSanta(Graphics graphics, float phase, bool walking)
+    {
+        float stride = walking ? (float)Math.Sin(phase) * 17 : 0;
+        float bounce = walking ? -(float)Math.Abs(Math.Sin(phase)) * 4 : 0;
+        Stroke(graphics, Outline, 13, -17, 29, -23 - stride, 53);
+        Stroke(graphics, Outline, 13, 12, 29, 18 + stride, 53);
+        Oval(graphics, Color.FromArgb(61, 55, 69), Outline, -31 - stride, 48, 23, 13, 1);
+        Oval(graphics, Color.FromArgb(71, 63, 72), Outline, 10 + stride, 48, 24, 13, 1);
+        GraphicsState state = graphics.Save();
+        graphics.TranslateTransform(0, bounce);
+        Blob(graphics, CoatLight, CoatDark, -23, -24,
+            -36, -20, -42, 6, -32, 25, -25, 41, 24, 40, 34, 24,
+            42, 4, 28, -22, 17, -26, 5, -31, -13, -29, -23, -24);
+        Stroke(graphics, TrimLight, 7, -27, 31, -10, 35, 12, 35, 29, 30);
+        Stroke(graphics, Outline, 9, -35, 17, -10, 20, 16, 19, 34, 14);
+        Oval(graphics, Color.Gold, Color.Goldenrod, 2, 14, 15, 11, 1);
+        Stroke(graphics, Outline, 14, 18, -16, 32, -1, 44, 5);
+        Stroke(graphics, CoatLight, 11, 18, -16, 32, -1, 44, 5);
+        Stroke(graphics, TrimLight, 8, 36, 1, 40, 4);
+        Oval(graphics, Color.Gold, Color.Goldenrod, 40, -1, 13, 13, 1);
+        Oval(graphics, Color.FromArgb(255, 204, 166), Color.FromArgb(208, 133, 108), -25, -66, 55, 51, 1.4f);
+        Blob(graphics, Color.Ivory, TrimDark, -25, -43,
+            -30, -23, -16, -14, -10, -16, -10, 0, 12, 3, 18, -11,
+            35, -12, 40, -29, 31, -43, 19, -47, -14, -49, -25, -43);
+        Oval(graphics, Color.FromArgb(255, 206, 164), Color.FromArgb(218, 132, 104), 17, -48, 17, 12, 0.9f);
+        Oval(graphics, Outline, Outline, 5, -51, 4, 5, 0);
+        Stroke(graphics, Color.WhiteSmoke, 2, 2, -55, 7, -56, 11, -54);
+        Stroke(graphics, Color.FromArgb(117, 65, 71), 1.8f, 12, -32, 18, -29, 24, -33);
+        Blob(graphics, CoatLight, CoatDark, -27, -62,
+            -33, -84, -14, -93, 7, -85, 19, -89, 33, -77, 40, -68,
+            28, -71, 23, -67, 24, -61, 10, -61, -15, -55, -27, -62);
+        Stroke(graphics, TrimLight, 10, -27, -61, -8, -65, 12, -65, 24, -63);
+        Oval(graphics, Color.Ivory, TrimDark, 32, -74, 13, 13, 1);
+        graphics.Restore(state);
+    }
+
     private static void DeerLeg(Graphics graphics, Color color, float x, float y, int direction, float swing, float curl)
     {
         float kneeX = x + direction * (13 + 7 * swing);

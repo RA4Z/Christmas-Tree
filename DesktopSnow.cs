@@ -9,16 +9,95 @@ internal sealed class DesktopSnow : IDisposable
 {
     private readonly Timer timer = new Timer { Interval = 33 };
     private readonly Stopwatch clock = new Stopwatch();
+    private readonly Stopwatch sceneTime = new Stopwatch();
+    private readonly SceneFrameClock frameClock;
+    private readonly Timer sceneTimer = new Timer { Interval = 16 };
     private readonly Random random = new Random();
     private readonly Action<Win32Exception> onError;
     private SnowField[] fields = new SnowField[0];
     private TreeSettings settings;
     private string[] excluded;
+    private SnowmanScene scene;
+    private DesktopOverlay sceneWindow;
+    public event Action SceneEnded;
+    public bool CanStartScene { get { return timer.Enabled && fields.Length > 0; } }
+    public bool IsPlaying { get { return scene != null; } }
 
-    public DesktopSnow(Action<Win32Exception> onError)
+    public DesktopSnow(Control owner, Action<Win32Exception> onError)
     {
         this.onError = onError;
+        frameClock = new SceneFrameClock(owner, delegate { DrawSceneFrame(); });
+        sceneTimer.Tick += delegate { DrawSceneFrame(); };
         timer.Tick += delegate { Draw(); };
+    }
+
+    public bool StartScene()
+    {
+        if (IsPlaying || !CanStartScene)
+            return false;
+        try
+        {
+            Rectangle[] monitors = Array.ConvertAll(fields, field => field.Monitor);
+            sceneWindow = new DesktopOverlay(SnowmanScene.CanvasSize);
+            scene = new SnowmanScene(monitors, random.Next(monitors.Length), random.Next(2) == 0);
+            sceneTime.Restart();
+            if (!DrawSceneFrame())
+                return false;
+            if (!frameClock.Start(16))
+                sceneTimer.Start();
+            return true;
+        }
+        catch (Win32Exception error)
+        {
+            Stop();
+            onError(error);
+            return false;
+        }
+    }
+
+    private bool DrawSceneFrame()
+    {
+        if (!IsPlaying)
+            return false;
+        double elapsed = sceneTime.Elapsed.TotalMilliseconds;
+        if (elapsed >= scene.Duration)
+        {
+            EndScene(true);
+            return false;
+        }
+        try
+        {
+            Point origin = scene.CanvasOrigin(elapsed);
+            using (var graphics = Graphics.FromImage(sceneWindow.Surface.Bitmap))
+            {
+                graphics.Clear(Color.Transparent);
+                scene.Draw(graphics, origin, elapsed);
+            }
+            sceneWindow.Present(origin);
+            return true;
+        }
+        catch (Win32Exception error)
+        {
+            Stop();
+            onError(error);
+            return false;
+        }
+    }
+
+    private void EndScene(bool notify)
+    {
+        bool wasPlaying = IsPlaying;
+        scene = null;
+        sceneTime.Reset();
+        frameClock.Stop();
+        sceneTimer.Stop();
+        if (sceneWindow != null)
+        {
+            sceneWindow.Dispose();
+            sceneWindow = null;
+        }
+        if (wasPlaying && notify && SceneEnded != null)
+            SceneEnded();
     }
 
     public void Configure(TreeSettings options, bool paused, string[] excludedMonitors)
@@ -51,6 +130,7 @@ internal sealed class DesktopSnow : IDisposable
                 fields = new SnowField[screens.Length];
                 for (int index = 0; index < screens.Length; index++)
                     fields[index] = new SnowField(screens[index].Bounds, random);
+                EndScene(true);
             }
             if (fields.Length == 0)
                 timer.Stop();
@@ -58,7 +138,12 @@ internal sealed class DesktopSnow : IDisposable
             float elapsed = (float)Math.Min(0.10, clock.Elapsed.TotalSeconds);
             clock.Restart();
             foreach (SnowField field in fields)
+            {
+                if (settings.SnowBank && IsPlaying && scene.CollectsSnow(sceneTime.Elapsed.TotalMilliseconds) &&
+                    field.Monitor.Contains(scene.SnowSource))
+                    field.CollectSnow(scene.SnowSource.X, elapsed);
                 field.Draw(settings, elapsed);
+            }
             return true;
         }
         catch (Win32Exception error)
@@ -74,6 +159,7 @@ internal sealed class DesktopSnow : IDisposable
         timer.Stop();
         clock.Stop();
         CloseFields();
+        EndScene(true);
     }
 
     private void CloseFields()
@@ -88,13 +174,16 @@ internal sealed class DesktopSnow : IDisposable
 
     public void Dispose()
     {
+        EndScene(false);
         Stop();
         timer.Dispose();
+        sceneTimer.Dispose();
+        frameClock.Dispose();
     }
 
     private sealed class SnowField : DesktopOverlay
     {
-        public readonly Rectangle Monitor;
+        public Rectangle Monitor { get; private set; }
         private readonly Random random;
         private readonly float[] banks;
         private readonly PointF[] ground;
@@ -179,6 +268,16 @@ internal sealed class DesktopSnow : IDisposable
                 }
             }
             Present(Monitor.Location);
+        }
+
+        public void CollectSnow(int desktopX, float elapsed)
+        {
+            for (int index = 0; index < banks.Length; index++)
+            {
+                float distance = Math.Abs(Monitor.Left + index * 20 - desktopX);
+                if (distance < 112)
+                    banks[index] = Math.Max(0, banks[index] - elapsed * (1 - distance / 112) * 20);
+            }
         }
 
         private Flake NewFlake(bool initial)

@@ -13,6 +13,11 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == FestiveCursor.WorkerArgument)
+        {
+            FestiveCursor.RunWorker(args);
+            return;
+        }
         bool startup = Array.IndexOf(args, "/startup") >= 0;
         string instanceName;
         using (WindowsIdentity user = WindowsIdentity.GetCurrent())
@@ -72,6 +77,7 @@ internal sealed class TreeWindow : Form
     private readonly TreeSettings settings;
     private readonly ChristmasLights christmasLights;
     private readonly DesktopSnow desktopSnow;
+    private readonly CursorChase cursorChase;
     private readonly NotifyIcon tray;
     private readonly ToolStripMenuItem lightsEnabled;
     private readonly ToolStripMenuItem pauseEffects;
@@ -107,11 +113,14 @@ internal sealed class TreeWindow : Form
             MessageBox.Show(this, error.Message, "Christmas Lights", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         });
         christmasLights.SceneEnded += ScheduleGrinch;
-        desktopSnow = new DesktopSnow(error =>
+        desktopSnow = new DesktopSnow(this, error =>
         {
             settings.SnowEnabled = false;
             MessageBox.Show(error.Message, "Neve", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         });
+        desktopSnow.SceneEnded += ScheduleGrinch;
+        cursorChase = new CursorChase(this);
+        cursorChase.SceneEnded += ScheduleGrinch;
         sceneClock = new SceneFrameClock(this, RenderFrame);
         Text = "Garland Christmas Tree";
         using (var stream = typeof(TreeWindow).Assembly.GetManifestResourceStream("app.ico"))
@@ -164,11 +173,20 @@ internal sealed class TreeWindow : Form
         });
         var playTree = grinchMenu.DropDownItems.Add("Play now", null, delegate { StartGrinch(); });
         var playLights = (ToolStripMenuItem)grinchMenu.DropDownItems.Add("Play lights scene", null, delegate { StartLightsScene(); });
+        var playSnowman = grinchMenu.DropDownItems.Add("Cena do boneco de neve", null, delegate { StartSnowmanScene(); });
+        var playCursor = grinchMenu.DropDownItems.Add("Perseguição do cursor", null, delegate { StartCursorChase(); });
+        AddToggle(grinchMenu.DropDownItems, "Sortear perseguição do cursor", settings.CursorChaseAutomatic, value =>
+        {
+            settings.CursorChaseAutomatic = value;
+            ScheduleGrinch();
+        });
         menu.Opening += delegate
         {
-            bool ready = !grinch.IsPlaying && !christmasLights.IsPlaying;
+            bool ready = !AnyScenePlaying;
             playTree.Enabled = treeAllowed && ready;
             playLights.Enabled = CanPlayLights && ready;
+            playSnowman.Enabled = desktopSnow.CanStartScene && ready;
+            playCursor.Enabled = cursorChase.CanPlay && ready;
         };
         var transparency = new ToolStripMenuItem("Transparent");
         menu.Items.Add(transparency);
@@ -253,6 +271,7 @@ internal sealed class TreeWindow : Form
             SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
             christmasLights.Dispose();
             desktopSnow.Dispose();
+            cursorChase.Dispose();
             tray.Dispose();
             menu.Dispose();
             grinch.Dispose();
@@ -288,7 +307,19 @@ internal sealed class TreeWindow : Form
         int interval = 150 << settings.MonitorLightsSpeed;
         christmasLights.Configure(settings.MonitorLightsEnabled && !manualPauseClock.IsRunning,
             settings.MonitorLightsSize, interval, settings.LightSpacingPercent, WithPausedDisplays(settings.LightsExcluded));
+        RefreshCursorDisplays();
         ScheduleGrinch();
+    }
+
+    private void RefreshCursorDisplays()
+    {
+        Point tree = Point.Add(TreePosition, new Size(TreeSize.Width / 2, TreeSize.Height / 2));
+        var enabled = Array.FindAll(Screen.AllScreens, screen => !manualPauseClock.IsRunning &&
+            Array.IndexOf(fullscreenDisplays, screen.DeviceName) < 0 &&
+            ((treeAllowed && screen.Bounds.Contains(tree)) ||
+             (settings.MonitorLightsEnabled && Array.IndexOf(settings.LightsExcluded, screen.DeviceName) < 0) ||
+             (settings.SnowEnabled && Array.IndexOf(settings.SnowExcluded, screen.DeviceName) < 0)));
+        cursorChase.SetDisplays(Array.ConvertAll(enabled, screen => screen.Bounds));
     }
 
     private bool CanPlayLights
@@ -481,7 +512,8 @@ internal sealed class TreeWindow : Form
 
     private void ScheduleGrinch()
     {
-        if (!settings.GrinchEnabled || (!treeAllowed && !CanPlayLights) || grinch.IsPlaying || christmasLights.IsPlaying)
+        bool cursorAvailable = settings.CursorChaseAutomatic && cursorChase.CanPlay;
+        if (!settings.GrinchEnabled || (!treeAllowed && !CanPlayLights && !desktopSnow.CanStartScene && !cursorAvailable) || AnyScenePlaying)
         {
             grinchTimer.Stop();
             return;
@@ -498,30 +530,63 @@ internal sealed class TreeWindow : Form
     private void PlayAutomaticScene()
     {
         grinchTimer.Stop();
-        if (!settings.GrinchEnabled || grinch.IsPlaying || christmasLights.IsPlaying)
+        if (!settings.GrinchEnabled || AnyScenePlaying)
             return;
 
-        if (CanPlayLights && (!treeAllowed || sceneRandom.Next(2) == 0) && StartLightsScene())
-            return;
-
+        var available = new List<Func<bool>>();
         if (treeAllowed)
-            StartGrinch();
-        else
-            ScheduleGrinch();
+            available.Add(StartGrinch);
+        if (CanPlayLights)
+            available.Add(StartLightsScene);
+        if (desktopSnow.CanStartScene)
+            available.Add(StartSnowmanScene);
+        if (settings.CursorChaseAutomatic && cursorChase.CanPlay)
+            available.Add(StartCursorChase);
+
+        while (available.Count > 0)
+        {
+            int choice = sceneRandom.Next(available.Count);
+            if (available[choice]())
+                return;
+            available.RemoveAt(choice);
+        }
+        ScheduleGrinch();
     }
 
-    private bool StartLightsScene()
+    private bool AnyScenePlaying
     {
-        if (grinch.IsPlaying || !christmasLights.StartScene())
+        get { return grinch.IsPlaying || christmasLights.IsPlaying || desktopSnow.IsPlaying || cursorChase.IsPlaying; }
+    }
+
+    private bool StartCursorChase()
+    {
+        RefreshCursorDisplays();
+        if (AnyScenePlaying || !cursorChase.Start())
             return false;
         grinchTimer.Stop();
         return true;
     }
 
-    private void StartGrinch()
+    private bool StartLightsScene()
     {
-        if (!treeAllowed || grinch.IsPlaying || christmasLights.IsPlaying)
-            return;
+        if (AnyScenePlaying || !christmasLights.StartScene())
+            return false;
+        grinchTimer.Stop();
+        return true;
+    }
+
+    private bool StartSnowmanScene()
+    {
+        if (AnyScenePlaying || !desktopSnow.StartScene())
+            return false;
+        grinchTimer.Stop();
+        return true;
+    }
+
+    private bool StartGrinch()
+    {
+        if (!treeAllowed || AnyScenePlaying)
+            return false;
 
         Point anchor = TreePosition;
         var treeBounds = new Rectangle(anchor, TreeSize);
@@ -529,6 +594,7 @@ internal sealed class TreeWindow : Form
         grinch.Start(treeBounds, Screen.FromRectangle(treeBounds).WorkingArea, treeSizePercent);
         Bounds = new Rectangle(Point.Subtract(anchor, Scaled(grinch.TreeOffset)), Scaled(grinch.Size));
         RefreshArtwork();
+        return true;
     }
 
     private void RenderFrame()
@@ -658,6 +724,7 @@ internal sealed class TreeSettings
     public const int MaxLightSpacing = 300;
     private const string MonitorLightsSizeKey = "MonitorLightsSizeV2";
     private const string PreferencesKey = @"Software\Garland Christmas Tree";
+    private const string CursorChaseOptInKey = "CursorChaseAutomaticOptIn";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunName = "Garland Christmas Tree (Recovered)";
 
@@ -666,6 +733,7 @@ internal sealed class TreeSettings
     public bool Circles;
     public bool OnTop = true;
     public bool GrinchEnabled = true;
+    public bool CursorChaseAutomatic;
     public bool MonitorLightsEnabled = true;
     public int MonitorLightsSize;
     public int MonitorLightsSpeed = 1;
@@ -674,7 +742,7 @@ internal sealed class TreeSettings
     public int TreeSizePercent = DefaultTreeSize;
     public string[] LightsExcluded = new string[0];
     public string[] SnowExcluded = new string[0];
-    public bool SnowEnabled;
+    public bool SnowEnabled = true;
     public bool SnowEconomy;
     public bool PauseFullscreen = true;
     public bool SnowBank;
@@ -717,6 +785,7 @@ internal sealed class TreeSettings
             settings.Circles = ReadInteger(key, "Circles", 0) != 0;
             settings.OnTop = ReadInteger(key, "OnTop", 1) != 0;
             settings.GrinchEnabled = ReadInteger(key, "GrinchEnabled", 1) != 0;
+            settings.CursorChaseAutomatic = ReadInteger(key, CursorChaseOptInKey, 0) != 0;
             settings.MonitorLightsEnabled = ReadInteger(key, "MonitorLightsEnabled", 1) != 0;
             // The old version saved the large default even when no size had been selected.
             int previousSize = ReadInteger(key, "MonitorLightsSize", 0);
@@ -727,7 +796,7 @@ internal sealed class TreeSettings
             settings.TreeSizePercent = ReadRange(key, "TreeSizePercent", DefaultTreeSize, MinTreeSize, MaxTreeSize);
             settings.LightsExcluded = key.GetValue("LightsExcluded") as string[] ?? new string[0];
             settings.SnowExcluded = key.GetValue("SnowExcluded") as string[] ?? new string[0];
-            settings.SnowEnabled = ReadInteger(key, "SnowEnabled", 0) != 0;
+            settings.SnowEnabled = ReadInteger(key, "SnowEnabled", 1) != 0;
             settings.SnowEconomy = ReadInteger(key, "SnowEconomy", 0) != 0;
             settings.PauseFullscreen = ReadInteger(key, "PauseFullscreen", 1) != 0;
             settings.SnowBank = ReadInteger(key, "SnowBank", 0) != 0;
@@ -751,6 +820,7 @@ internal sealed class TreeSettings
             key.SetValue("Circles", Circles ? 1 : 0);
             key.SetValue("OnTop", OnTop ? 1 : 0);
             key.SetValue("GrinchEnabled", GrinchEnabled ? 1 : 0);
+            key.SetValue(CursorChaseOptInKey, CursorChaseAutomatic ? 1 : 0);
             key.SetValue("MonitorLightsEnabled", MonitorLightsEnabled ? 1 : 0);
             key.SetValue(MonitorLightsSizeKey, MonitorLightsSize);
             key.SetValue("MonitorLightsSpeed", MonitorLightsSpeed);
