@@ -1,6 +1,6 @@
 param(
     [ValidatePattern('^[A-Za-z0-9_-]+\.exe$')]
-    [string]$OutputName = 'GarlandChristmasTree.exe'
+    [string]$OutputName = 'ChristmasTree.exe'
 )
 
 $ErrorActionPreference = 'Stop'
