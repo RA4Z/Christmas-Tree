@@ -12,10 +12,10 @@ internal class DesktopOverlay : Form
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
         TopMost = true;
-        SetSurfaceSize(size);
+        ResizeSurface(size);
     }
 
-    protected void SetSurfaceSize(Size size)
+    public void ResizeSurface(Size size)
     {
         if (Surface != null && Surface.Bitmap.Size == size)
             return;

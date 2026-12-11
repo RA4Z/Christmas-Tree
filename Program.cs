@@ -1,17 +1,69 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Security.Principal;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using Timer = System.Windows.Forms.Timer;
 
 internal static class Program
 {
     [STAThread]
     private static void Main(string[] args)
     {
-        Application.EnableVisualStyles();
-        using (var tree = new TreeWindow(TreeSettings.Load(), Array.IndexOf(args, "/startup") >= 0))
-            Application.Run(tree);
+        bool startup = Array.IndexOf(args, "/startup") >= 0;
+        string instanceName;
+        using (WindowsIdentity user = WindowsIdentity.GetCurrent())
+            instanceName = @"Local\RA4Z.ChristmasTree." + user.User.Value;
+
+        using (var activation = new EventWaitHandle(false, EventResetMode.AutoReset, instanceName + ".Activate"))
+        using (var instance = new Mutex(false, instanceName))
+        {
+            bool ownsInstance;
+            try
+            {
+                ownsInstance = instance.WaitOne(0);
+            }
+            catch (AbandonedMutexException)
+            {
+                ownsInstance = true;
+            }
+            if (!ownsInstance)
+            {
+                if (!startup)
+                    activation.Set();
+                return;
+            }
+
+            try
+            {
+                Application.EnableVisualStyles();
+                using (var tree = new TreeWindow(TreeSettings.Load(), startup))
+                {
+                    RegisteredWaitHandle wait = null;
+                    tree.Shown += delegate
+                    {
+                        wait = ThreadPool.RegisterWaitForSingleObject(activation,
+                            delegate { tree.RequestDesktopSettings(); }, null, Timeout.Infinite, false);
+                    };
+                    try
+                    {
+                        Application.Run(tree);
+                    }
+                    finally
+                    {
+                        if (wait != null)
+                            wait.Unregister(null);
+                    }
+                }
+            }
+            finally
+            {
+                instance.ReleaseMutex();
+            }
+        }
     }
 }
 
@@ -22,14 +74,22 @@ internal sealed class TreeWindow : Form
     private readonly DesktopSnow desktopSnow;
     private readonly NotifyIcon tray;
     private readonly ToolStripMenuItem lightsEnabled;
-    private bool nextSceneUsesLights;
+    private readonly ToolStripMenuItem pauseEffects;
+    private DesktopSettingsForm settingsPanel;
+    private readonly Random sceneRandom = new Random();
     private bool treeAllowed = true;
+    private int treeSizePercent;
+    private LayeredWindow resizedArtwork;
     private readonly TreeArtwork artwork = new TreeArtwork();
     private readonly GrinchScene grinch = new GrinchScene();
     private const int TreeFrameInterval = 40;
     private const int SceneFrameInterval = 16;
     private readonly Timer animationTimer = new Timer { Interval = TreeFrameInterval };
     private readonly Timer grinchTimer = new Timer();
+    private readonly Timer pauseTimer = new Timer { Interval = 750 };
+    private readonly Stopwatch manualPauseClock = new Stopwatch();
+    private static readonly TimeSpan ManualPauseDuration = TimeSpan.FromMinutes(30);
+    private string[] fullscreenDisplays = new string[0];
     private readonly SceneFrameClock sceneClock;
     private readonly Stopwatch frameClock = Stopwatch.StartNew();
     private long lastTreeFrame = -TreeFrameInterval;
@@ -39,6 +99,7 @@ internal sealed class TreeWindow : Form
     public TreeWindow(TreeSettings settings, bool startAtRandomPosition)
     {
         this.settings = settings;
+        treeSizePercent = settings.TreeSizePercent;
         christmasLights = new ChristmasLights(this, error =>
         {
             settings.MonitorLightsEnabled = false;
@@ -61,11 +122,21 @@ internal sealed class TreeWindow : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(TreeArtwork.Width, TreeArtwork.Height);
-        Location = InitialPosition(settings.Position, startAtRandomPosition);
+        ClientSize = TreeSize;
+        Location = InitialPosition(settings.Position, startAtRandomPosition, TreeSize);
         TopMost = settings.OnTop;
 
         menu.Items.Add("Painel de controle", null, delegate { OpenDesktopSettings(); });
+        pauseEffects = new ToolStripMenuItem("Pausar por 30 minutos");
+        pauseEffects.Click += delegate
+        {
+            if (manualPauseClock.IsRunning)
+                manualPauseClock.Reset();
+            else
+                manualPauseClock.Restart();
+            ApplyDesktopSettings();
+        };
+        menu.Items.Add(pauseEffects);
         var options = new ToolStripMenuItem("Options");
         menu.Items.Add(options);
         AddToggle(options.DropDownItems, "Garland", settings.Garland, value => { settings.Garland = value; RefreshArtwork(); });
@@ -86,7 +157,7 @@ internal sealed class TreeWindow : Form
 
         var grinchMenu = new ToolStripMenuItem("Grinch");
         menu.Items.Add(grinchMenu);
-        AddToggle(grinchMenu.DropDownItems, "Repeat automatically", settings.GrinchEnabled, value =>
+        AddToggle(grinchMenu.DropDownItems, "Repeat automatically (5–20 min)", settings.GrinchEnabled, value =>
         {
             settings.GrinchEnabled = value;
             ScheduleGrinch();
@@ -99,25 +170,6 @@ internal sealed class TreeWindow : Form
             playTree.Enabled = treeAllowed && ready;
             playLights.Enabled = CanPlayLights && ready;
         };
-        var repeatMenu = new ToolStripMenuItem("Repeat every");
-        grinchMenu.DropDownItems.Add(repeatMenu);
-        foreach (int minutes in TreeSettings.GrinchIntervals)
-        {
-            int interval = minutes;
-            var item = new ToolStripMenuItem(minutes == 1 ? "1 minute" : minutes + " minutes")
-            {
-                Checked = minutes == settings.GrinchMinutes
-            };
-            item.Click += delegate
-            {
-                foreach (ToolStripMenuItem option in repeatMenu.DropDownItems)
-                    option.Checked = option == item;
-                settings.GrinchMinutes = interval;
-                ScheduleGrinch();
-            };
-            repeatMenu.DropDownItems.Add(item);
-        }
-
         var transparency = new ToolStripMenuItem("Transparent");
         menu.Items.Add(transparency);
         for (int level = 0; level <= 9; level++)
@@ -144,18 +196,11 @@ internal sealed class TreeWindow : Form
         tray.DoubleClick += delegate { OpenDesktopSettings(); };
 
         animationTimer.Tick += delegate { RenderFrame(); };
-        grinchTimer.Tick += delegate
+        grinchTimer.Tick += delegate { PlayAutomaticScene(); };
+        pauseTimer.Tick += delegate
         {
-            if ((nextSceneUsesLights || !treeAllowed) && StartLightsScene())
-            {
-                nextSceneUsesLights = false;
-                return;
-            }
-            nextSceneUsesLights = true;
-            if (treeAllowed)
-                StartGrinch();
-            else
-                ScheduleGrinch();
+            if (UpdatePauseState())
+                ApplyEffects();
         };
     }
 
@@ -168,6 +213,8 @@ internal sealed class TreeWindow : Form
             return parameters;
         }
     }
+
+    protected override bool ShowWithoutActivation { get { return true; } }
 
     protected override void OnShown(EventArgs e)
     {
@@ -202,6 +249,7 @@ internal sealed class TreeWindow : Form
             sceneClock.Dispose();
             animationTimer.Dispose();
             grinchTimer.Dispose();
+            pauseTimer.Dispose();
             SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
             christmasLights.Dispose();
             desktopSnow.Dispose();
@@ -209,6 +257,8 @@ internal sealed class TreeWindow : Form
             menu.Dispose();
             grinch.Dispose();
             artwork.Dispose();
+            if (resizedArtwork != null)
+                resizedArtwork.Dispose();
             treeIcon.Dispose();
         }
         base.Dispose(disposing);
@@ -236,30 +286,61 @@ internal sealed class TreeWindow : Form
     private void RefreshLights()
     {
         int interval = 150 << settings.MonitorLightsSpeed;
-        christmasLights.Configure(settings.MonitorLightsEnabled, settings.MonitorLightsSize, interval, settings.LightsExcluded);
-        if (!grinch.IsPlaying && !christmasLights.IsPlaying && !grinchTimer.Enabled)
-            ScheduleGrinch();
+        christmasLights.Configure(settings.MonitorLightsEnabled && !manualPauseClock.IsRunning,
+            settings.MonitorLightsSize, interval, settings.LightSpacingPercent, WithPausedDisplays(settings.LightsExcluded));
+        ScheduleGrinch();
     }
 
     private bool CanPlayLights
     {
         get
         {
-            return settings.MonitorLightsEnabled &&
-                Array.Exists(Screen.AllScreens, screen => Array.IndexOf(settings.LightsExcluded, screen.DeviceName) < 0);
+            return settings.MonitorLightsEnabled && !manualPauseClock.IsRunning &&
+                Array.Exists(Screen.AllScreens, screen => Array.IndexOf(settings.LightsExcluded, screen.DeviceName) < 0 &&
+                    Array.IndexOf(fullscreenDisplays, screen.DeviceName) < 0);
+        }
+    }
+
+    internal void RequestDesktopSettings()
+    {
+        if (IsDisposed)
+            return;
+        try
+        {
+            BeginInvoke((MethodInvoker)OpenDesktopSettings);
+        }
+        catch (InvalidOperationException)
+        {
+            // A second launch can arrive while this window is closing.
         }
     }
 
     private void OpenDesktopSettings()
     {
+        if (IsDisposed || Disposing)
+            return;
+        if (settingsPanel != null)
+        {
+            settingsPanel.Activate();
+            return;
+        }
+
         using (var panel = new DesktopSettingsForm(settings))
         {
+            settingsPanel = panel;
             panel.Icon = treeIcon;
-            if ((Visible ? panel.ShowDialog(this) : panel.ShowDialog()) != DialogResult.OK)
-                return;
-            ApplyDesktopSettings();
-            settings.Position = TreePosition;
-            settings.Save();
+            try
+            {
+                if ((Visible ? panel.ShowDialog(this) : panel.ShowDialog()) != DialogResult.OK)
+                    return;
+                ApplyDesktopSettings();
+                settings.Position = TreePosition;
+                settings.Save();
+            }
+            finally
+            {
+                settingsPanel = null;
+            }
         }
     }
 
@@ -279,11 +360,40 @@ internal sealed class TreeWindow : Form
 
     private void ApplyDesktopSettings()
     {
+        UpdatePauseState();
+        ApplyEffects();
+    }
+
+    private void ApplyEffects()
+    {
         UpdateTreePlacement();
-        desktopSnow.Configure(settings);
+        desktopSnow.Configure(settings, manualPauseClock.IsRunning, WithPausedDisplays(settings.SnowExcluded));
         RefreshLights();
-        if (!grinch.IsPlaying && !christmasLights.IsPlaying)
-            ScheduleGrinch();
+    }
+
+    private bool UpdatePauseState()
+    {
+        bool expired = manualPauseClock.IsRunning && manualPauseClock.Elapsed >= ManualPauseDuration;
+        if (expired)
+            manualPauseClock.Reset();
+        string[] current = settings.PauseFullscreen ? DisplayTools.FullscreenDisplays() : new string[0];
+        bool changed = fullscreenDisplays.Length != current.Length ||
+            Array.Exists(current, name => Array.IndexOf(fullscreenDisplays, name) < 0);
+        fullscreenDisplays = current;
+        pauseTimer.Enabled = settings.PauseFullscreen || manualPauseClock.IsRunning;
+        pauseEffects.Text = manualPauseClock.IsRunning ? "Retomar efeitos" : "Pausar por 30 minutos";
+        return expired || changed;
+    }
+
+    private string[] WithPausedDisplays(string[] excluded)
+    {
+        if (fullscreenDisplays.Length == 0)
+            return excluded;
+        var combined = new HashSet<string>(excluded);
+        combined.UnionWith(fullscreenDisplays);
+        var result = new string[combined.Count];
+        combined.CopyTo(result);
+        return result;
     }
 
     private void UpdateTreePlacement()
@@ -293,19 +403,37 @@ internal sealed class TreeWindow : Form
         bool automatic = string.IsNullOrEmpty(settings.TreeMonitor);
         treeAllowed = automatic || selected != null;
         Point anchor = TreePosition;
-        var center = new Point(anchor.X + TreeArtwork.Width / 2, anchor.Y + TreeArtwork.Height / 2);
-        if (automatic && !Array.Exists(screens, screen => screen.Bounds.Contains(center)))
+        Size previousSize = TreeSize;
+        var center = new Point(anchor.X + previousSize.Width / 2, anchor.Y + previousSize.Height / 2);
+        bool resize = treeSizePercent != settings.TreeSizePercent;
+        Screen current = Array.Find(screens, screen => screen.Bounds.Contains(center));
+        if (automatic && current == null)
             selected = Screen.PrimaryScreen;
+        Screen treeDisplay = selected ?? current;
+        treeAllowed = treeAllowed && !manualPauseClock.IsRunning &&
+            (treeDisplay == null || Array.IndexOf(fullscreenDisplays, treeDisplay.DeviceName) < 0);
         bool relocate = selected != null && !selected.WorkingArea.Contains(center);
-        if (!treeAllowed || relocate)
+        if (!treeAllowed || relocate || resize)
         {
             grinch.Stop();
             sceneClock.Stop();
-            var bounds = new Size(TreeArtwork.Width, TreeArtwork.Height);
+            treeSizePercent = settings.TreeSizePercent;
+            Size bounds = TreeSize;
             if (relocate)
             {
                 Rectangle work = selected.WorkingArea;
                 anchor = new Point(Math.Max(work.Left, work.Right - bounds.Width - 5), Math.Max(work.Top, work.Bottom - bounds.Height));
+            }
+            else if (resize)
+            {
+                anchor.Offset(previousSize.Width / 2 - bounds.Width / 2, previousSize.Height - bounds.Height);
+                Screen target = selected ?? current;
+                if (target != null)
+                {
+                    Rectangle work = target.WorkingArea;
+                    anchor.X = Math.Max(work.Left, Math.Min(work.Right - bounds.Width, anchor.X));
+                    anchor.Y = Math.Max(work.Top, Math.Min(work.Bottom - bounds.Height, anchor.Y));
+                }
             }
             Bounds = new Rectangle(anchor, bounds);
         }
@@ -340,17 +468,46 @@ internal sealed class TreeWindow : Form
 
     private Point TreePosition
     {
-        get { return Point.Add(Location, grinch.TreeOffset); }
+        get { return Point.Add(Location, Scaled(grinch.TreeOffset)); }
+    }
+
+    private Size TreeSize { get { return Scaled(new Size(TreeArtwork.Width, TreeArtwork.Height)); } }
+
+    private Size Scaled(Size original)
+    {
+        return new Size((original.Width * treeSizePercent + 50) / 100,
+            (original.Height * treeSizePercent + 50) / 100);
     }
 
     private void ScheduleGrinch()
     {
-        grinchTimer.Stop();
-        if (settings.GrinchEnabled && (treeAllowed || CanPlayLights) && !grinch.IsPlaying && !christmasLights.IsPlaying)
+        if (!settings.GrinchEnabled || (!treeAllowed && !CanPlayLights) || grinch.IsPlaying || christmasLights.IsPlaying)
         {
-            grinchTimer.Interval = settings.GrinchMinutes * 60000;
+            grinchTimer.Stop();
+            return;
+        }
+
+        if (!grinchTimer.Enabled)
+        {
+            const int millisecondsPerMinute = 60000;
+            grinchTimer.Interval = sceneRandom.Next(5 * millisecondsPerMinute, 20 * millisecondsPerMinute + 1);
             grinchTimer.Start();
         }
+    }
+
+    private void PlayAutomaticScene()
+    {
+        grinchTimer.Stop();
+        if (!settings.GrinchEnabled || grinch.IsPlaying || christmasLights.IsPlaying)
+            return;
+
+        if (CanPlayLights && (!treeAllowed || sceneRandom.Next(2) == 0) && StartLightsScene())
+            return;
+
+        if (treeAllowed)
+            StartGrinch();
+        else
+            ScheduleGrinch();
     }
 
     private bool StartLightsScene()
@@ -367,10 +524,10 @@ internal sealed class TreeWindow : Form
             return;
 
         Point anchor = TreePosition;
-        var treeBounds = new Rectangle(anchor, new Size(TreeArtwork.Width, TreeArtwork.Height));
+        var treeBounds = new Rectangle(anchor, TreeSize);
         grinchTimer.Stop();
-        grinch.Start(treeBounds, Screen.FromRectangle(treeBounds).WorkingArea);
-        Bounds = new Rectangle(Point.Subtract(anchor, grinch.TreeOffset), grinch.Size);
+        grinch.Start(treeBounds, Screen.FromRectangle(treeBounds).WorkingArea, treeSizePercent);
+        Bounds = new Rectangle(Point.Subtract(anchor, Scaled(grinch.TreeOffset)), Scaled(grinch.Size));
         RefreshArtwork();
     }
 
@@ -391,20 +548,61 @@ internal sealed class TreeWindow : Form
         {
             if (grinch.Draw(artwork.Surface.Bitmap))
             {
-                grinch.Present(Handle, Location, opacity);
+                PresentTreeFrame(grinch.Surface, Location, opacity);
                 return;
             }
             Point anchor = TreePosition;
             grinch.Stop();
             sceneClock.Stop();
-            Bounds = new Rectangle(anchor, new Size(TreeArtwork.Width, TreeArtwork.Height));
-            artwork.Surface.Present(Handle, anchor, opacity);
+            Bounds = new Rectangle(anchor, TreeSize);
+            PresentTreeFrame(artwork.Surface, anchor, opacity);
             animationTimer.Interval = TreeFrameInterval;
             animationTimer.Enabled = settings.Garland || settings.Stars || settings.Circles;
             ScheduleGrinch();
             return;
         }
-        artwork.Surface.Present(Handle, Location, opacity);
+        PresentTreeFrame(artwork.Surface, Location, opacity);
+    }
+
+    private void PresentTreeFrame(LayeredWindow original, Point position, byte opacity)
+    {
+        Size size = Scaled(original.Bitmap.Size);
+        var frame = new Rectangle(position, size);
+        Screen[] covered = fullscreenDisplays.Length == 0 ? null : Array.FindAll(Screen.AllScreens, screen =>
+            Array.IndexOf(fullscreenDisplays, screen.DeviceName) >= 0 && screen.Bounds.IntersectsWith(frame));
+        if (treeSizePercent == TreeSettings.DefaultTreeSize && (covered == null || covered.Length == 0))
+        {
+            if (resizedArtwork != null)
+            {
+                resizedArtwork.Dispose();
+                resizedArtwork = null;
+            }
+            original.Present(Handle, position, opacity);
+            return;
+        }
+
+        if (resizedArtwork == null || resizedArtwork.Bitmap.Size != size)
+        {
+            var replacement = new LayeredWindow(size.Width, size.Height);
+            if (resizedArtwork != null)
+                resizedArtwork.Dispose();
+            resizedArtwork = replacement;
+        }
+        resizedArtwork.CopyScaledFrom(original.Bitmap);
+        if (covered != null && covered.Length > 0)
+        {
+            using (Graphics graphics = Graphics.FromImage(resizedArtwork.Bitmap))
+            {
+                graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                foreach (Screen screen in covered)
+                {
+                    Rectangle area = Rectangle.Intersect(frame, screen.Bounds);
+                    area.Offset(-position.X, -position.Y);
+                    graphics.FillRectangle(Brushes.Transparent, area);
+                }
+            }
+        }
+        resizedArtwork.Present(Handle, position, opacity);
     }
 
     private static ToolStripMenuItem AddToggle(ToolStripItemCollection items, string label, bool enabled, Action<bool> change)
@@ -426,18 +624,18 @@ internal sealed class TreeWindow : Form
         return item;
     }
 
-    private static Point InitialPosition(Point? previousPosition, bool randomize)
+    private static Point InitialPosition(Point? previousPosition, bool randomize, Size size)
     {
         var area = Screen.PrimaryScreen.WorkingArea;
         if (randomize)
         {
             var random = new Random();
-            return new Point(area.Left + random.Next(Math.Max(1, area.Width - TreeArtwork.Width - 5)),
-                area.Top + random.Next(Math.Max(1, area.Height - TreeArtwork.Height)));
+            return new Point(area.Left + random.Next(Math.Max(1, area.Width - size.Width - 5)),
+                area.Top + random.Next(Math.Max(1, area.Height - size.Height)));
         }
         if (previousPosition.HasValue)
         {
-            var window = new Rectangle(previousPosition.Value, new Size(TreeArtwork.Width, TreeArtwork.Height));
+            var window = new Rectangle(previousPosition.Value, size);
             foreach (var screen in Screen.AllScreens)
             {
                 var visible = Rectangle.Intersect(window, screen.WorkingArea);
@@ -445,20 +643,23 @@ internal sealed class TreeWindow : Form
                     return previousPosition.Value;
             }
         }
-        return new Point(area.Right - TreeArtwork.Width - 5, area.Bottom - TreeArtwork.Height);
+        return new Point(Math.Max(area.Left, area.Right - size.Width - 5), Math.Max(area.Top, area.Bottom - size.Height));
     }
 }
 
 internal sealed class TreeSettings
 {
     public const string HiddenTree = "hidden";
-    private const int DefaultGrinchMinutes = 15;
-    private const string GrinchIntervalKey = "GrinchIntervalMinutes";
+    public const int DefaultTreeSize = 100;
+    public const int MinTreeSize = 50;
+    public const int MaxTreeSize = 200;
+    public const int DefaultLightSpacing = 100;
+    public const int MinLightSpacing = 75;
+    public const int MaxLightSpacing = 300;
     private const string MonitorLightsSizeKey = "MonitorLightsSizeV2";
     private const string PreferencesKey = @"Software\Garland Christmas Tree";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunName = "Garland Christmas Tree (Recovered)";
-    public static readonly int[] GrinchIntervals = { 1, 3, 5, DefaultGrinchMinutes };
 
     public bool Garland = true;
     public bool Stars = true;
@@ -468,16 +669,19 @@ internal sealed class TreeSettings
     public bool MonitorLightsEnabled = true;
     public int MonitorLightsSize;
     public int MonitorLightsSpeed = 1;
+    public int LightSpacingPercent = DefaultLightSpacing;
     public string TreeMonitor = "";
+    public int TreeSizePercent = DefaultTreeSize;
     public string[] LightsExcluded = new string[0];
     public string[] SnowExcluded = new string[0];
     public bool SnowEnabled;
+    public bool SnowEconomy;
+    public bool PauseFullscreen = true;
     public bool SnowBank;
     public int SnowDensity = 45;
     public int SnowSize = 2;
     public int SnowSpeed = 2;
     public int SnowWind = 1;
-    public int GrinchMinutes = DefaultGrinchMinutes;
     public int Transparency;
     public Point? Position;
 
@@ -518,17 +722,19 @@ internal sealed class TreeSettings
             int previousSize = ReadInteger(key, "MonitorLightsSize", 0);
             settings.MonitorLightsSize = Math.Max(0, Math.Min(2, ReadInteger(key, MonitorLightsSizeKey, previousSize == 1 ? 1 : 0)));
             settings.MonitorLightsSpeed = Math.Max(0, Math.Min(2, ReadInteger(key, "MonitorLightsSpeed", 1)));
+            settings.LightSpacingPercent = ReadRange(key, "LightSpacingPercent", DefaultLightSpacing, MinLightSpacing, MaxLightSpacing);
             settings.TreeMonitor = key.GetValue("TreeMonitor") as string ?? "";
+            settings.TreeSizePercent = ReadRange(key, "TreeSizePercent", DefaultTreeSize, MinTreeSize, MaxTreeSize);
             settings.LightsExcluded = key.GetValue("LightsExcluded") as string[] ?? new string[0];
             settings.SnowExcluded = key.GetValue("SnowExcluded") as string[] ?? new string[0];
             settings.SnowEnabled = ReadInteger(key, "SnowEnabled", 0) != 0;
+            settings.SnowEconomy = ReadInteger(key, "SnowEconomy", 0) != 0;
+            settings.PauseFullscreen = ReadInteger(key, "PauseFullscreen", 1) != 0;
             settings.SnowBank = ReadInteger(key, "SnowBank", 0) != 0;
             settings.SnowDensity = ReadRange(key, "SnowDensity", 45, 10, 100);
             settings.SnowSize = ReadRange(key, "SnowSize", 2, 1, 5);
             settings.SnowSpeed = ReadRange(key, "SnowSpeed", 2, 1, 5);
             settings.SnowWind = ReadRange(key, "SnowWind", 1, -5, 5);
-            settings.GrinchMinutes = GrinchInterval(
-                key.GetValue(GrinchIntervalKey) as int?, ReadInteger(key, "GrinchMinutes", 1));
             settings.Transparency = Math.Max(0, Math.Min(9, ReadInteger(key, "TrVal", 0)));
             if (key.GetValue("Left") is int && key.GetValue("Top") is int)
                 settings.Position = new Point(ReadInteger(key, "Left", 0), ReadInteger(key, "Top", 0));
@@ -548,16 +754,19 @@ internal sealed class TreeSettings
             key.SetValue("MonitorLightsEnabled", MonitorLightsEnabled ? 1 : 0);
             key.SetValue(MonitorLightsSizeKey, MonitorLightsSize);
             key.SetValue("MonitorLightsSpeed", MonitorLightsSpeed);
+            key.SetValue("LightSpacingPercent", LightSpacingPercent);
             key.SetValue("TreeMonitor", TreeMonitor);
+            key.SetValue("TreeSizePercent", TreeSizePercent);
             key.SetValue("LightsExcluded", LightsExcluded, RegistryValueKind.MultiString);
             key.SetValue("SnowExcluded", SnowExcluded, RegistryValueKind.MultiString);
             key.SetValue("SnowEnabled", SnowEnabled ? 1 : 0);
+            key.SetValue("SnowEconomy", SnowEconomy ? 1 : 0);
+            key.SetValue("PauseFullscreen", PauseFullscreen ? 1 : 0);
             key.SetValue("SnowBank", SnowBank ? 1 : 0);
             key.SetValue("SnowDensity", SnowDensity);
             key.SetValue("SnowSize", SnowSize);
             key.SetValue("SnowSpeed", SnowSpeed);
             key.SetValue("SnowWind", SnowWind);
-            key.SetValue(GrinchIntervalKey, GrinchMinutes);
             key.SetValue("TrVal", Transparency);
             if (Position.HasValue)
             {
@@ -565,15 +774,6 @@ internal sealed class TreeSettings
                 key.SetValue("Top", Position.Value.Y);
             }
         }
-    }
-
-    private static int GrinchInterval(int? current, int previous)
-    {
-        if (current.HasValue)
-            return Array.IndexOf(GrinchIntervals, current.Value) >= 0 ? current.Value : DefaultGrinchMinutes;
-
-        // Older versions saved 1 on close even when the user had never picked an interval.
-        return previous == 3 || previous == 5 ? previous : DefaultGrinchMinutes;
     }
 
     private static int ReadInteger(RegistryKey key, string name, int fallback)

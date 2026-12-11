@@ -8,15 +8,25 @@ Para baixar uma versão já compilada, consulte as [Releases do GitHub](https://
 
 Se estiver usando um ZIP antigo, escolha **Extrair Tudo** no Explorador e abra o executável na pasta extraída. Se o arquivo desaparecer depois de baixar ou extrair, consulte **Segurança do Windows → Proteção contra vírus e ameaças → Histórico de proteção**. Em um computador gerenciado, encaminhe a mensagem e o nome da detecção à equipe de TI. A versão atual não tem assinatura digital.
 
-Uma cena começa a cada 15 minutos por padrão. Na primeira, o Grinch derruba a árvore e rouba um presente, e os elfos arrumam tudo. Na segunda, o Grinch se balança no cordão pelo topo dos monitores. As lâmpadas caem, quicam na base de cada monitor e ficam ali até a rena voltar pelo caminho inverso e levá-las ao topo. As duas cenas se alternam quando as luzes estão ligadas.
+No modo automático, o aplicativo sorteia uma espera de 5 a 20 minutos na abertura e depois que cada cena termina. Ao fim da espera, sorteia uma das cenas disponíveis. Na cena da árvore, o Grinch derruba a árvore e rouba um presente, e os elfos arrumam tudo. Na cena das luzes, ele se balança no cordão pelo topo dos monitores. As lâmpadas caem, quicam na base de cada monitor e ficam ali até a rena voltar pelo caminho inverso e levá-las ao topo.
 
 O cordão pisca na borda superior de cada monitor e usa o tamanho pequeno por padrão. Clique com o botão direito na árvore e abra **Christmas Lights** para ligar ou desligar as luzes e ajustar **Size** e **Speed**. O cordão deixa os cliques passarem para as janelas atrás dele.
 
 Abra **Painel de controle** pelo menu da árvore ou pelo ícone na área de notificação do Windows. Escolha um monitor para a árvore, deixe a posição automática ou oculte a árvore. Na tabela, marque separadamente os monitores que devem receber neve e luzes. A cena do cordão percorre somente os monitores marcados para luzes.
 
+No mesmo painel, ajuste **Tamanho da árvore (%)** entre 50% e 200% e clique em **Salvar**. O padrão é 100%, e a cena do Grinch na árvore acompanha a escala escolhida.
+
+Em **Espaçamento das luzes (%)**, 100% mantém a distância original. Escolha entre 75% e 300%. Valores maiores afastam as lâmpadas e reduzem sua quantidade, inclusive durante a cena do cordão.
+
+Se o aplicativo já estiver aberto na sua sessão do Windows, abrir o executável de novo chama o painel de controle da instância que já está rodando.
+
 A neve começa desativada. Marque **Ativar neve** para usar o efeito e ajuste a quantidade, o tamanho, a velocidade e o vento. O vento negativo sopra à esquerda, o positivo à direita. **Acumular neve na base dos monitores** deixa os flocos formarem uma camada que derrete aos poucos. A neve permite clicar nas janelas por baixo.
 
-No menu **Grinch**, use **Play now** para assistir à cena da árvore e **Play lights scene** para assistir à cena das luzes. Use **Repeat every** para escolher 1, 3, 5 ou 15 minutos, ou desmarque **Repeat automatically** para iniciar as cenas manualmente. Ao atualizar, o antigo intervalo de 1 minuto passa para 15 minutos. As escolhas de 3 ou 5 minutos continuam valendo.
+**Identificar monitores** mostra por três segundos, no centro de cada tela, o número usado na tabela. A opção **Pausar efeitos no monitor em tela cheia** vem ativada. Na bandeja, **Pausar por 30 minutos** esconde os efeitos em todas as telas. Use **Retomar efeitos** para voltar antes.
+
+**Modo econômico da neve** baixa o limite de atualização de aproximadamente 30 para 15 quadros por segundo e usa 60% da quantidade configurada. A velocidade de queda continua baseada no tempo decorrido. Em medições de 7 segundos com a cena da árvore ativa, o tempo gasto desenhando a neve caiu de 65 para 29 ms por segundo em uma superfície de 1080p e de 211 para 100 ms por segundo em uma superfície de 4K. A memória privada adicional ficou em torno de 19 MiB em 1080p e 42 MiB em 4K nos dois modos. O uso total de CPU variou entre as execuções. Para repetir a medição, rode `measure-snow.ps1` em um PowerShell novo para cada combinação de resolução e modo.
+
+No menu **Grinch**, use **Play now** para assistir à cena da árvore e **Play lights scene** para assistir à cena das luzes. Desmarque **Repeat automatically (5–20 min)** para iniciar as cenas somente pelo menu. A espera sorteada substitui os intervalos fixos das versões anteriores.
 
 ## Compilar
 
@@ -27,6 +37,10 @@ Para compilar, abra o PowerShell nesta pasta e execute o script:
 ```
 
 O script usa o compilador do .NET Framework 4.x instalado no Windows e incorpora as imagens ao executável. Depois da compilação, abra `dist\ChristmasTree.exe`.
+
+O script `package.ps1` gera o executável, o ZIP e `SHA256SUMS.txt` a partir da mesma compilação e verifica o executável dentro do ZIP. O GitHub Actions publica os três arquivos quando uma tag `v*` é enviada ao repositório.
+
+Em um Windows com o SignTool do SDK e um certificado de assinatura confiável no repositório do usuário, `package.ps1 -SigningThumbprint <impressão digital>` assina e valida o executável antes de criar o ZIP. A publicação automática gera arquivos sem assinatura enquanto o repositório estiver sem uma credencial de assinatura configurada.
 
 ## Arquivos
 

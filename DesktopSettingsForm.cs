@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -9,6 +10,8 @@ internal sealed class DesktopSettingsForm : Form
     private readonly Screen[] screens = Screen.AllScreens;
     private readonly string disconnectedTreeMonitor;
     private readonly ComboBox treeMonitor = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+    private readonly NumericUpDown treeSize = Number(TreeSettings.MinTreeSize, TreeSettings.MaxTreeSize, 5);
+    private readonly NumericUpDown lightSpacing = Number(TreeSettings.MinLightSpacing, TreeSettings.MaxLightSpacing, 5);
     private readonly DataGridView monitors = new DataGridView
     {
         Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
@@ -17,6 +20,10 @@ internal sealed class DesktopSettingsForm : Form
     };
     private readonly CheckBox snow = new CheckBox { Text = "Ativar neve", AutoSize = true };
     private readonly CheckBox bank = new CheckBox { Text = "Acumular neve na base dos monitores", AutoSize = true };
+    private readonly CheckBox economy = new CheckBox { Text = "Modo econômico da neve", AutoSize = true };
+    private readonly CheckBox pauseFullscreen = new CheckBox { Text = "Pausar efeitos no monitor em tela cheia", AutoSize = true };
+    private readonly Timer identifyTimer = new Timer { Interval = 3000 };
+    private readonly List<DesktopOverlay> badges = new List<DesktopOverlay>();
     private readonly NumericUpDown density = Number(10, 100, 5);
     private readonly NumericUpDown size = Number(1, 5, 1);
     private readonly NumericUpDown speed = Number(1, 5, 1);
@@ -26,9 +33,11 @@ internal sealed class DesktopSettingsForm : Form
     {
         this.settings = settings;
         Text = "Painel de controle · Christmas Tree";
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(590, 425);
-        MinimumSize = new Size(485, 410);
+        ClientSize = new Size(590, 495);
+        MinimumSize = new Size(485, 460);
         Font = SystemFonts.MessageBoxFont;
         ShowInTaskbar = false;
         MaximizeBox = false;
@@ -47,6 +56,16 @@ internal sealed class DesktopSettingsForm : Form
         tree.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         tree.Controls.Add(LabelFor("Monitor da árvore"), 0, 0);
         tree.Controls.Add(treeMonitor, 1, 0);
+        tree.Controls.Add(LabelFor("Tamanho da árvore (%)"), 0, 1);
+        tree.Controls.Add(treeSize, 1, 1);
+        treeSize.Value = settings.TreeSizePercent;
+        tree.Controls.Add(LabelFor("Espaçamento das luzes (%)"), 0, 2);
+        tree.Controls.Add(lightSpacing, 1, 2);
+        lightSpacing.Value = settings.LightSpacingPercent;
+        var identify = new Button { Text = "Identificar monitores", AutoSize = true };
+        tree.Controls.Add(identify, 1, 3);
+        identify.Click += delegate { IdentifyMonitors(); };
+        identifyTimer.Tick += delegate { CloseBadges(); };
         root.Controls.Add(tree);
         treeMonitor.Items.Add("Automático (acompanha a árvore)");
         treeMonitor.Items.Add("Ocultar a árvore");
@@ -59,8 +78,8 @@ internal sealed class DesktopSettingsForm : Form
         {
             Screen screen = screens[index];
             string display = screen.DeviceName.Replace(@"\\.\", "");
-            string label = string.Format("{0}{1}   {2} × {3}   ({4}, {5})",
-                display, screen.Primary ? " (principal)" : "", screen.Bounds.Width, screen.Bounds.Height, screen.Bounds.Left, screen.Bounds.Top);
+            string label = string.Format("{0} · {1}{2}   {3} × {4}   ({5}, {6})",
+                index + 1, display, screen.Primary ? " (principal)" : "", screen.Bounds.Width, screen.Bounds.Height, screen.Bounds.Left, screen.Bounds.Top);
             treeMonitor.Items.Add(label);
             if (settings.TreeMonitor == screen.DeviceName)
                 treeMonitor.SelectedIndex = index + 2;
@@ -84,8 +103,14 @@ internal sealed class DesktopSettingsForm : Form
         AddSnowControl(snowOptions, "Vento (− / +)", wind, 3);
         snowOptions.Controls.Add(bank, 0, 3);
         snowOptions.SetColumnSpan(bank, 4);
+        snowOptions.Controls.Add(economy, 0, 4);
+        snowOptions.SetColumnSpan(economy, 4);
+        snowOptions.Controls.Add(pauseFullscreen, 0, 5);
+        snowOptions.SetColumnSpan(pauseFullscreen, 4);
         snow.Checked = settings.SnowEnabled;
         bank.Checked = settings.SnowBank;
+        economy.Checked = settings.SnowEconomy;
+        pauseFullscreen.Checked = settings.PauseFullscreen;
         density.Value = settings.SnowDensity;
         size.Value = settings.SnowSize;
         speed.Value = settings.SnowSpeed;
@@ -111,6 +136,8 @@ internal sealed class DesktopSettingsForm : Form
 
     private void ReadControls()
     {
+        settings.TreeSizePercent = (int)treeSize.Value;
+        settings.LightSpacingPercent = (int)lightSpacing.Value;
         int selected = treeMonitor.SelectedIndex;
         if (selected == 0)
             settings.TreeMonitor = "";
@@ -122,10 +149,51 @@ internal sealed class DesktopSettingsForm : Form
         settings.SnowExcluded = ReadExcluded(settings.SnowExcluded, 2);
         settings.SnowEnabled = snow.Checked;
         settings.SnowBank = bank.Checked;
+        settings.SnowEconomy = economy.Checked;
+        settings.PauseFullscreen = pauseFullscreen.Checked;
         settings.SnowDensity = (int)density.Value;
         settings.SnowSize = (int)size.Value;
         settings.SnowSpeed = (int)speed.Value;
         settings.SnowWind = (int)wind.Value;
+    }
+
+    private void IdentifyMonitors()
+    {
+        CloseBadges();
+        try
+        {
+            Screen[] available = Screen.AllScreens;
+            for (int index = 0; index < screens.Length; index++)
+            {
+                Screen display = Array.Find(available, screen => screen.DeviceName == screens[index].DeviceName);
+                if (display != null)
+                    badges.Add(DisplayTools.Identify(display, index + 1));
+            }
+            identifyTimer.Start();
+        }
+        catch (Win32Exception error)
+        {
+            CloseBadges();
+            MessageBox.Show(this, error.Message, "Identificar monitores", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void CloseBadges()
+    {
+        identifyTimer.Stop();
+        foreach (DesktopOverlay badge in badges)
+            badge.Dispose();
+        badges.Clear();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !IsDisposed)
+        {
+            CloseBadges();
+            identifyTimer.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     private string[] ReadExcluded(string[] previous, int column)

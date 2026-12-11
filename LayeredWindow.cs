@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
@@ -49,6 +50,20 @@ internal sealed class LayeredWindow : IDisposable
         var blend = new Blend { Opacity = opacity, AlphaFormat = 1 };
         if (!UpdateLayeredWindow(window, IntPtr.Zero, ref position, ref size, dc, ref source, 0, ref blend, 2))
             throw new Win32Exception();
+    }
+
+    public void CopyScaledFrom(Bitmap source)
+    {
+        using (var graphics = Graphics.FromImage(Bitmap))
+        using (var attributes = new ImageAttributes())
+        {
+            graphics.CompositingMode = CompositingMode.SourceCopy;
+            graphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            graphics.PixelOffsetMode = PixelOffsetMode.Half;
+            attributes.SetWrapMode(WrapMode.TileFlipXY);
+            graphics.DrawImage(source, new Rectangle(Point.Empty, Bitmap.Size), 0, 0, source.Width,
+                source.Height, GraphicsUnit.Pixel, attributes);
+        }
     }
 
     public static void BeginDrag(IntPtr window)

@@ -31,27 +31,29 @@ internal sealed class GrinchScene : IDisposable
     private readonly Bitmap grinch = new Bitmap(GrinchSprites.FrameWidth, GrinchSprites.FrameHeight, PixelFormat.Format32bppPArgb);
     private readonly Bitmap elf = new Bitmap(GrinchSprites.ElfWidth, GrinchSprites.ElfHeight, PixelFormat.Format32bppPArgb);
     private readonly TreePresents presents = new TreePresents();
-    private readonly LayeredWindow surface = new LayeredWindow(
+    public readonly LayeredWindow Surface = new LayeredWindow(
         TreeArtwork.Width + FarMargin + NearMargin, TreeArtwork.Height + TopMargin + 8);
     private bool fromLeft;
     private int walkDistance;
     private int elfEntrance;
 
     public bool IsPlaying { get { return clock.IsRunning; } }
-    public Size Size { get { return surface.Bitmap.Size; } }
+    public Size Size { get { return Surface.Bitmap.Size; } }
 
     public Size TreeOffset
     {
         get { return IsPlaying ? new Size(fromLeft ? FarMargin : NearMargin, TopMargin) : Size.Empty; }
     }
 
-    public void Start(Rectangle treeBounds, Rectangle availableArea)
+    public void Start(Rectangle treeBounds, Rectangle availableArea, int sizePercent)
     {
         int leftSpace = treeBounds.Left - availableArea.Left;
         int rightSpace = availableArea.Right - treeBounds.Right;
         fromLeft = leftSpace >= rightSpace;
-        walkDistance = Math.Max(32, Math.Min(144, Math.Max(leftSpace, rightSpace) - 64));
-        elfEntrance = TreeArtwork.Width + Math.Max(0, Math.Min(110, Math.Min(leftSpace, rightSpace))) + 30;
+        int approachSpace = Math.Max(leftSpace, rightSpace) * 100 / sizePercent;
+        int oppositeSpace = Math.Min(leftSpace, rightSpace) * 100 / sizePercent;
+        walkDistance = Math.Max(32, Math.Min(144, approachSpace - 64));
+        elfEntrance = TreeArtwork.Width + Math.Max(0, Math.Min(110, oppositeSpace)) + 30;
         clock.Restart();
     }
 
@@ -68,7 +70,7 @@ internal sealed class GrinchScene : IDisposable
         int direction = fromLeft ? 1 : -1;
         int gift = presents.Nearest(fromLeft);
         PointF giftPosition = presents.Position(gift);
-        using (var graphics = Graphics.FromImage(surface.Bitmap))
+        using (var graphics = Graphics.FromImage(Surface.Bitmap))
         {
             graphics.Clear(Color.Transparent);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -93,11 +95,6 @@ internal sealed class GrinchScene : IDisposable
                 DrawImpact(graphics, SideX(25), FootLevel - 52, direction, elapsed - ImpactTime);
         }
         return true;
-    }
-
-    public void Present(IntPtr window, Point position, byte opacity)
-    {
-        surface.Present(window, position, opacity);
     }
 
     public void Stop()
@@ -357,7 +354,7 @@ internal sealed class GrinchScene : IDisposable
     public void Dispose()
     {
         presents.Dispose();
-        surface.Dispose();
+        Surface.Dispose();
         grinch.Dispose();
         elf.Dispose();
     }

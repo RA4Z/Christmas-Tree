@@ -13,6 +13,7 @@ internal sealed class DesktopSnow : IDisposable
     private readonly Action<Win32Exception> onError;
     private SnowField[] fields = new SnowField[0];
     private TreeSettings settings;
+    private string[] excluded;
 
     public DesktopSnow(Action<Win32Exception> onError)
     {
@@ -20,16 +21,18 @@ internal sealed class DesktopSnow : IDisposable
         timer.Tick += delegate { Draw(); };
     }
 
-    public void Configure(TreeSettings options)
+    public void Configure(TreeSettings options, bool paused, string[] excludedMonitors)
     {
         settings = options;
-        if (!options.SnowEnabled)
+        excluded = excludedMonitors;
+        if (!options.SnowEnabled || paused)
         {
             Stop();
             return;
         }
+        timer.Interval = options.SnowEconomy ? 66 : 33;
         clock.Restart();
-        if (Draw())
+        if (Draw() && fields.Length != 0)
             timer.Start();
     }
 
@@ -37,7 +40,7 @@ internal sealed class DesktopSnow : IDisposable
     {
         try
         {
-            Screen[] screens = Array.FindAll(Screen.AllScreens, screen => Array.IndexOf(settings.SnowExcluded, screen.DeviceName) < 0);
+            Screen[] screens = Array.FindAll(Screen.AllScreens, screen => Array.IndexOf(excluded, screen.DeviceName) < 0);
             bool sameLayout = fields.Length == screens.Length;
             for (int index = 0; sameLayout && index < fields.Length; index++)
                 sameLayout = fields[index].Monitor == screens[index].Bounds;
@@ -49,6 +52,8 @@ internal sealed class DesktopSnow : IDisposable
                 for (int index = 0; index < screens.Length; index++)
                     fields[index] = new SnowField(screens[index].Bounds, random);
             }
+            if (fields.Length == 0)
+                timer.Stop();
 
             float elapsed = (float)Math.Min(0.10, clock.Elapsed.TotalSeconds);
             clock.Restart();
@@ -112,14 +117,15 @@ internal sealed class DesktopSnow : IDisposable
 
         public void Draw(TreeSettings options, float elapsed)
         {
-            if (previousDensity != options.SnowDensity)
+            int density = options.SnowEconomy ? Math.Max(5, options.SnowDensity * 3 / 5) : options.SnowDensity;
+            if (previousDensity != density)
             {
-                int count = Math.Max(8, Math.Min(600, (int)(options.SnowDensity * (long)Monitor.Width * Monitor.Height / 870000)));
+                int count = Math.Max(8, Math.Min(600, (int)(density * (long)Monitor.Width * Monitor.Height / 870000)));
                 int previousCount = flakes.Length;
                 Array.Resize(ref flakes, count);
                 for (int index = previousCount; index < flakes.Length; index++)
                     flakes[index] = NewFlake(true);
-                previousDensity = options.SnowDensity;
+                previousDensity = density;
             }
 
             totalTime = (totalTime + elapsed) % 6283.185f;
@@ -129,7 +135,7 @@ internal sealed class DesktopSnow : IDisposable
             using (var drift = new SolidBrush(Color.FromArgb(199, 225, 242, 253)))
             {
                 graphics.Clear(Color.Transparent);
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.SmoothingMode = options.SnowEconomy ? SmoothingMode.None : SmoothingMode.AntiAlias;
                 float wind = options.SnowWind * 22;
                 float size = 0.47f + options.SnowSize * 0.27f;
                 float speed = 0.32f + options.SnowSpeed * 0.26f;

@@ -10,7 +10,7 @@ internal sealed class ChristmasLights : IDisposable
     private static readonly string[] Colors = { "blue", "green", "red", "yellow" };
     private static readonly string[] SizeSuffixes = { "s", "m", "" };
     private static readonly int[] Heights = { 42, 63, 84 };
-    private static readonly int[] Spacing = { 23, 40, 58 };
+    private static readonly int[] StandardSpacing = { 23, 40, 58 };
     private static readonly int[] PatternLengths = { 25, 25, 25, 25, 25, 20, 15 };
     private static readonly int[] PatternGroups = { 5, 5, 4, 4, 3, 2 };
     private static readonly int[][] GlowOffsets =
@@ -29,6 +29,7 @@ internal sealed class ChristmasLights : IDisposable
     private Bitmap[] bulbsOn;
     private int[] glowingHeights;
     private int size = -1;
+    private int spacing;
     private int pattern;
     private int step;
     private int normalInterval;
@@ -69,7 +70,7 @@ internal sealed class ChristmasLights : IDisposable
             Refresh();
     }
 
-    public void Configure(bool enabled, int selectedSize, int interval, string[] excludedMonitors)
+    public void Configure(bool enabled, int selectedSize, int interval, int spacingPercent, string[] excludedMonitors)
     {
         excluded = excludedMonitors;
         if (!enabled)
@@ -91,6 +92,7 @@ internal sealed class ChristmasLights : IDisposable
         }
 
         normalInterval = interval;
+        spacing = (StandardSpacing[selectedSize] * spacingPercent + 50) / 100;
         if (!IsPlaying)
             timer.Interval = normalInterval;
         if (Refresh() && !IsPlaying)
@@ -136,7 +138,7 @@ internal sealed class ChristmasLights : IDisposable
                 CloseStrips();
                 strips = new LightStrip[screens.Length];
                 for (int index = 0; index < screens.Length; index++)
-                    strips[index] = new LightStrip(screens[index].Bounds, Heights[size], Spacing[size], random);
+                    strips[index] = new LightStrip(screens[index].Bounds, Heights[size], spacing, random);
             }
 
             double elapsed = sceneWatch.Elapsed.TotalMilliseconds;
@@ -168,7 +170,7 @@ internal sealed class ChristmasLights : IDisposable
             return false;
         for (int index = 0; index < screens.Length; index++)
         {
-            if (screens[index].Bounds != strips[index].MonitorBounds)
+            if (screens[index].Bounds != strips[index].MonitorBounds || strips[index].Spacing != spacing)
                 return false;
         }
         return true;
@@ -266,7 +268,7 @@ internal sealed class ChristmasLights : IDisposable
     private sealed class LightStrip : DesktopOverlay
     {
         private readonly int[] bulbs;
-        private readonly int spacing;
+        public readonly int Spacing;
         private readonly int height;
         private readonly int[] previousY;
         private readonly int[] currentY;
@@ -279,7 +281,7 @@ internal sealed class ChristmasLights : IDisposable
         {
             MonitorBounds = monitor;
             this.height = height;
-            this.spacing = spacing;
+            Spacing = spacing;
             bulbs = new int[Math.Max(1, monitor.Width / spacing)];
             previousY = new int[bulbs.Length];
             currentY = new int[bulbs.Length];
@@ -289,12 +291,12 @@ internal sealed class ChristmasLights : IDisposable
 
         public void Draw(Bitmap[] off, Bitmap[] on, int[] glowingHeights, int[] offsets, int pattern, int step, LightsScene scene, double elapsed)
         {
-            int first = (MonitorBounds.Width - (bulbs.Length - 1) * spacing) / 2;
+            int first = (MonitorBounds.Width - (bulbs.Length - 1) * Spacing) / 2;
             int canvasHeight = Math.Min(height, MonitorBounds.Height);
             bool changed = pattern != lastPattern || step != lastStep;
             for (int index = 0; index < bulbs.Length; index++)
             {
-                int center = first + index * spacing;
+                int center = first + index * Spacing;
                 int floor = Math.Max(0, MonitorBounds.Height - glowingHeights[bulbs[index]] - 4);
                 int y = scene == null ? 0 : scene.BulbDrop(scene.BulbDistance(MonitorBounds, center), elapsed, index, floor);
                 currentY[index] = y;
@@ -307,14 +309,14 @@ internal sealed class ChristmasLights : IDisposable
             // Allocate the full drop area only on the first redraw of an active monitor.
             if (scene != null && canvasHeight > height)
                 canvasHeight = MonitorBounds.Height;
-            SetSurfaceSize(new Size(MonitorBounds.Width, canvasHeight));
+            ResizeSurface(new Size(MonitorBounds.Width, canvasHeight));
             using (var graphics = Graphics.FromImage(Surface.Bitmap))
             {
                 graphics.Clear(Color.Transparent);
                 for (int index = 0; index < bulbs.Length; index++)
                 {
                     int bulb = bulbs[index];
-                    int center = first + index * spacing;
+                    int center = first + index * Spacing;
                     int x = center - off[bulb].Width / 2;
                     bool lit = currentY[index] > 0 || BulbIsLit(index, pattern, step);
                     graphics.DrawImageUnscaled(lit ? on[bulb] : off[bulb], lit ? x - offsets[bulb] : x, currentY[index]);
