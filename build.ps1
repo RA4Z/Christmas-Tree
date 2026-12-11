@@ -20,7 +20,7 @@ try {
         ForEach-Object { "/resource:assets\$($_.Name),$($_.Name)" }
     $output = Join-Path dist $OutputName
     $options = '/nologo', '/target:winexe', '/optimize+', '/win32icon:assets\app.ico', "/out:$output"
-    & $compiler @options @resources Program.cs TreeArtwork.cs LayeredWindow.cs GrinchScene.cs GrinchSprites.cs TreePresents.cs SceneFrameClock.cs
+    & $compiler @options @resources Program.cs TreeArtwork.cs LayeredWindow.cs GrinchScene.cs GrinchSprites.cs TreePresents.cs SceneFrameClock.cs ChristmasLights.cs LightsScene.cs
     if ($LASTEXITCODE -ne 0) {
         throw "A compilacao falhou com o codigo $LASTEXITCODE."
     }

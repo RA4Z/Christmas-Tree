@@ -18,6 +18,9 @@ internal static class Program
 internal sealed class TreeWindow : Form
 {
     private readonly TreeSettings settings;
+    private readonly ChristmasLights christmasLights;
+    private readonly ToolStripMenuItem lightsEnabled;
+    private bool nextSceneUsesLights;
     private readonly TreeArtwork artwork = new TreeArtwork();
     private readonly GrinchScene grinch = new GrinchScene();
     private const int TreeFrameInterval = 40;
@@ -33,6 +36,13 @@ internal sealed class TreeWindow : Form
     public TreeWindow(TreeSettings settings, bool startAtRandomPosition)
     {
         this.settings = settings;
+        christmasLights = new ChristmasLights(this, error =>
+        {
+            settings.MonitorLightsEnabled = false;
+            lightsEnabled.Checked = false;
+            MessageBox.Show(this, error.Message, "Christmas Lights", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        });
+        christmasLights.SceneEnded += ScheduleGrinch;
         sceneClock = new SceneFrameClock(this, RenderFrame);
         Text = "Garland Christmas Tree";
         using (var stream = typeof(TreeWindow).Assembly.GetManifestResourceStream("app.ico"))
@@ -66,6 +76,18 @@ internal sealed class TreeWindow : Form
         AddToggle(options.DropDownItems, "Stars", settings.Stars, value => { settings.Stars = value; RefreshArtwork(); });
         AddToggle(options.DropDownItems, "Animation", settings.Circles, value => { settings.Circles = value; RefreshArtwork(); });
 
+        var lightsMenu = new ToolStripMenuItem("Christmas Lights");
+        menu.Items.Add(lightsMenu);
+        lightsEnabled = AddToggle(lightsMenu.DropDownItems, "Show monitor lights", settings.MonitorLightsEnabled, value =>
+        {
+            settings.MonitorLightsEnabled = value;
+            RefreshLights();
+        });
+        AddLightChoices(lightsMenu, "Size", new[] { "Small", "Medium", "Large" }, settings.MonitorLightsSize,
+            value => settings.MonitorLightsSize = value);
+        AddLightChoices(lightsMenu, "Speed", new[] { "Fast", "Normal", "Slow" }, settings.MonitorLightsSpeed,
+            value => settings.MonitorLightsSpeed = value);
+
         var grinchMenu = new ToolStripMenuItem("Grinch");
         menu.Items.Add(grinchMenu);
         AddToggle(grinchMenu.DropDownItems, "Repeat automatically", settings.GrinchEnabled, value =>
@@ -74,6 +96,8 @@ internal sealed class TreeWindow : Form
             ScheduleGrinch();
         });
         grinchMenu.DropDownItems.Add("Play now", null, delegate { StartGrinch(); });
+        var playLights = (ToolStripMenuItem)grinchMenu.DropDownItems.Add("Play lights scene", null, delegate { StartLightsScene(); });
+        menu.Opening += delegate { playLights.Enabled = settings.MonitorLightsEnabled && !grinch.IsPlaying && !christmasLights.IsPlaying; };
         var repeatMenu = new ToolStripMenuItem("Repeat every");
         grinchMenu.DropDownItems.Add(repeatMenu);
         foreach (int minutes in TreeSettings.GrinchIntervals)
@@ -117,7 +141,16 @@ internal sealed class TreeWindow : Form
         ContextMenuStrip = menu;
 
         animationTimer.Tick += delegate { RenderFrame(); };
-        grinchTimer.Tick += delegate { StartGrinch(); };
+        grinchTimer.Tick += delegate
+        {
+            if (nextSceneUsesLights && StartLightsScene())
+            {
+                nextSceneUsesLights = false;
+                return;
+            }
+            nextSceneUsesLights = true;
+            StartGrinch();
+        };
     }
 
     protected override CreateParams CreateParams
@@ -135,6 +168,7 @@ internal sealed class TreeWindow : Form
         base.OnShown(e);
         RefreshArtwork();
         ScheduleGrinch();
+        RefreshLights();
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -158,12 +192,38 @@ internal sealed class TreeWindow : Form
             sceneClock.Dispose();
             animationTimer.Dispose();
             grinchTimer.Dispose();
+            christmasLights.Dispose();
             menu.Dispose();
             grinch.Dispose();
             artwork.Dispose();
             treeIcon.Dispose();
         }
         base.Dispose(disposing);
+    }
+
+    private void AddLightChoices(ToolStripMenuItem parent, string label, string[] names, int selected, Action<int> change)
+    {
+        var choices = new ToolStripMenuItem(label);
+        parent.DropDownItems.Add(choices);
+        for (int index = 0; index < names.Length; index++)
+        {
+            int value = index;
+            var item = new ToolStripMenuItem(names[index]) { Checked = index == selected };
+            item.Click += delegate
+            {
+                foreach (ToolStripMenuItem option in choices.DropDownItems)
+                    option.Checked = option == item;
+                change(value);
+                RefreshLights();
+            };
+            choices.DropDownItems.Add(item);
+        }
+    }
+
+    private void RefreshLights()
+    {
+        int interval = 150 << settings.MonitorLightsSpeed;
+        christmasLights.Configure(settings.MonitorLightsEnabled, settings.MonitorLightsSize, interval);
     }
 
     private void RefreshArtwork()
@@ -190,16 +250,24 @@ internal sealed class TreeWindow : Form
     private void ScheduleGrinch()
     {
         grinchTimer.Stop();
-        if (settings.GrinchEnabled && !grinch.IsPlaying)
+        if (settings.GrinchEnabled && !grinch.IsPlaying && !christmasLights.IsPlaying)
         {
             grinchTimer.Interval = settings.GrinchMinutes * 60000;
             grinchTimer.Start();
         }
     }
 
+    private bool StartLightsScene()
+    {
+        if (grinch.IsPlaying || !christmasLights.StartScene())
+            return false;
+        grinchTimer.Stop();
+        return true;
+    }
+
     private void StartGrinch()
     {
-        if (grinch.IsPlaying)
+        if (grinch.IsPlaying || christmasLights.IsPlaying)
             return;
 
         Point anchor = TreePosition;
@@ -287,6 +355,7 @@ internal sealed class TreeSettings
 {
     private const int DefaultGrinchMinutes = 15;
     private const string GrinchIntervalKey = "GrinchIntervalMinutes";
+    private const string MonitorLightsSizeKey = "MonitorLightsSizeV2";
     private const string PreferencesKey = @"Software\Garland Christmas Tree";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunName = "Garland Christmas Tree (Recovered)";
@@ -297,6 +366,9 @@ internal sealed class TreeSettings
     public bool Circles;
     public bool OnTop = true;
     public bool GrinchEnabled = true;
+    public bool MonitorLightsEnabled = true;
+    public int MonitorLightsSize;
+    public int MonitorLightsSpeed = 1;
     public int GrinchMinutes = DefaultGrinchMinutes;
     public int Transparency;
     public Point? Position;
@@ -333,6 +405,11 @@ internal sealed class TreeSettings
             settings.Circles = ReadInteger(key, "Circles", 0) != 0;
             settings.OnTop = ReadInteger(key, "OnTop", 1) != 0;
             settings.GrinchEnabled = ReadInteger(key, "GrinchEnabled", 1) != 0;
+            settings.MonitorLightsEnabled = ReadInteger(key, "MonitorLightsEnabled", 1) != 0;
+            // The old version saved the large default even when no size had been selected.
+            int previousSize = ReadInteger(key, "MonitorLightsSize", 0);
+            settings.MonitorLightsSize = Math.Max(0, Math.Min(2, ReadInteger(key, MonitorLightsSizeKey, previousSize == 1 ? 1 : 0)));
+            settings.MonitorLightsSpeed = Math.Max(0, Math.Min(2, ReadInteger(key, "MonitorLightsSpeed", 1)));
             settings.GrinchMinutes = GrinchInterval(
                 key.GetValue(GrinchIntervalKey) as int?, ReadInteger(key, "GrinchMinutes", 1));
             settings.Transparency = Math.Max(0, Math.Min(9, ReadInteger(key, "TrVal", 0)));
@@ -351,6 +428,9 @@ internal sealed class TreeSettings
             key.SetValue("Circles", Circles ? 1 : 0);
             key.SetValue("OnTop", OnTop ? 1 : 0);
             key.SetValue("GrinchEnabled", GrinchEnabled ? 1 : 0);
+            key.SetValue("MonitorLightsEnabled", MonitorLightsEnabled ? 1 : 0);
+            key.SetValue(MonitorLightsSizeKey, MonitorLightsSize);
+            key.SetValue("MonitorLightsSpeed", MonitorLightsSpeed);
             key.SetValue(GrinchIntervalKey, GrinchMinutes);
             key.SetValue("TrVal", Transparency);
             if (Position.HasValue)

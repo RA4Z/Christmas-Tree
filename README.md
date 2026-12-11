@@ -4,13 +4,15 @@ Reconstrução em C# para Windows a partir de `GarlandChristmasTree.exe`, um apl
 
 ## Baixar e executar
 
-Baixe [ChristmasTree.exe para Windows](https://github.com/RA4Z/Christmas-Tree/releases/latest/download/ChristmasTree.exe) e abra o arquivo na pasta onde ele foi salvo, como **Downloads**. O aplicativo é portátil e vem em um único executável. A árvore aparece no canto inferior direito na primeira execução. Arraste-a com o botão esquerdo e use o botão direito para abrir o menu.
+Para baixar uma versão já compilada, consulte as [Releases do GitHub](https://github.com/RA4Z/Christmas-Tree/releases). Para obter a versão deste código, veja **Compilar** abaixo. O aplicativo é portátil e vem em um único executável. Abra-o na pasta onde ele foi salvo. A árvore aparece no canto inferior direito na primeira execução. Arraste-a com o botão esquerdo e use o botão direito para abrir o menu.
 
 Se estiver usando um ZIP antigo, escolha **Extrair Tudo** no Explorador e abra o executável na pasta extraída. Se o arquivo desaparecer depois de baixar ou extrair, consulte **Segurança do Windows → Proteção contra vírus e ameaças → Histórico de proteção**. Em um computador gerenciado, encaminhe a mensagem e o nome da detecção à equipe de TI. A versão atual não tem assinatura digital.
 
-O Grinch aparece a cada 15 minutos por padrão. Ele chuta e derruba a árvore, dá uma gargalhada, pega um presente e sai correndo. Três elfos chegam pelo lado oposto. Dois erguem a árvore enquanto o terceiro devolve o presente. Eles vão embora depois de arrumar tudo.
+Uma cena começa a cada 15 minutos por padrão. Na primeira, o Grinch derruba a árvore e rouba um presente, e os elfos arrumam tudo. Na segunda, o Grinch se balança no cordão pelo topo dos monitores. As lâmpadas caem, quicam na base de cada monitor e ficam ali até a rena voltar pelo caminho inverso e levá-las ao topo. As duas cenas se alternam quando as luzes estão ligadas.
 
-No menu **Grinch**, use **Play now** para assistir imediatamente, **Repeat every** para escolher 1, 3, 5 ou 15 minutos, ou desmarque **Repeat automatically** para tocar a cena somente quando quiser. Ao atualizar, o antigo intervalo de 1 minuto passa para 15 minutos. As escolhas de 3 ou 5 minutos continuam valendo.
+O cordão pisca na borda superior de cada monitor e usa o tamanho pequeno por padrão. Clique com o botão direito na árvore e abra **Christmas Lights** para ligar ou desligar as luzes e ajustar **Size** e **Speed**. O cordão deixa os cliques passarem para as janelas atrás dele.
+
+No menu **Grinch**, use **Play now** para assistir à cena da árvore e **Play lights scene** para assistir à cena das luzes. Use **Repeat every** para escolher 1, 3, 5 ou 15 minutos, ou desmarque **Repeat automatically** para iniciar as cenas manualmente. Ao atualizar, o antigo intervalo de 1 minuto passa para 15 minutos. As escolhas de 3 ou 5 minutos continuam valendo.
 
 ## Compilar
 
@@ -29,6 +31,8 @@ O script usa o compilador do .NET Framework 4.x instalado no Windows e incorpora
 - `LayeredWindow.cs` implementa a janela Win32 com transparência por pixel.
 - `GrinchScene.cs` controla a sequência. `GrinchSprites.cs` calcula as passadas a partir da distância percorrida e mantém os pés apoiados no chão. `TreePresents.cs` separa os presentes da imagem original para que eles possam se mover.
 - `SceneFrameClock.cs` usa um temporizador de alta resolução do Windows durante a cena, com um intervalo de 16 ms. Em sistemas sem esse recurso, a cena usa o temporizador do Windows Forms.
+- `ChristmasLights.cs` reimplementa os padrões e velocidades de `ChristmasGarlandLight.exe` em C#. Os 72 arquivos `assets/lights-*.png` são imagens extraídas do formulário Delphi do executável fornecido no ZIP.
+- `LightsScene.cs` organiza a travessia entre monitores pela posição de suas bordas e usa o mesmo percurso para a queda e a reposição das luzes.
 - `assets\` contém 29 PNGs e o ícone extraídos do executável.
 - `TfrmMain.dfm` é o recurso binário original do formulário Delphi. `TfrmMain.txt` apresenta o conteúdo em texto com referências aos PNGs.
 

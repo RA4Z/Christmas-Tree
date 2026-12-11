@@ -85,6 +85,103 @@ internal static class GrinchSprites
         return pose;
     }
 
+    internal static Pose Hanging(double phase)
+    {
+        float swing = (float)Math.Sin(phase);
+        Pose pose = Standing;
+        pose.RearHand = new PointF(88, 28);
+        pose.FrontHand = new PointF(94, 30);
+        pose.RearFoot = new PointF(60 + 21 * swing, 126 - 6 * swing);
+        pose.FrontFoot = new PointF(94 + 17 * swing, 136 + 4 * swing);
+        pose.HeadAngle = -14 + 7 * swing;
+        return pose;
+    }
+
+    internal static void DrawReindeer(Graphics graphics, double phase)
+    {
+        Color fur = Color.FromArgb(211, 143, 88);
+        Color shade = Color.FromArgb(130, 68, 52);
+        Color cream = Color.FromArgb(255, 213, 150);
+        Color velvet = Color.FromArgb(192, 36, 61);
+        float swing = (float)Math.Sin(phase);
+        float curl = (float)Math.Cos(phase);
+        DeerLeg(graphics, shade, -40, 5, -1, -swing, -curl);
+        DeerLeg(graphics, shade, 22, 6, 1, swing, -curl);
+
+        GraphicsState tail = graphics.Save();
+        TiltAt(graphics, -52, -5, swing * 8);
+        Blob(graphics, cream, shade, -49, -5, -59, -20, -72, -16, -78, -11,
+            -72, -2, -64, 10, -52, 4, -47, 3, -46, -1, -49, -5);
+        graphics.Restore(tail);
+        Blob(graphics, fur, shade, -56, -4,
+            -53, -23, -33, -25, -17, -17, 0, -11, 12, -22, 26, -23,
+            43, -18, 45, 1, 35, 14, 24, 27, 5, 18, -13, 20,
+            -34, 26, -60, 19, -56, -4);
+        Blob(graphics, cream, fur, -27, 13, -11, 9, 12, 14, 28, 9,
+            26, 21, 8, 22, -5, 19, -14, 19, -22, 19, -27, 13);
+        DeerLeg(graphics, fur, -35, 13, -1, swing, curl);
+        DeerLeg(graphics, fur, 22, 12, 1, -swing, curl);
+        Blob(graphics, fur, shade, 14, 9,
+            30, 15, 41, 2, 44, -20, 51, -35, 51, -47, 35, -43,
+            18, -39, 23, -14, 11, -5, 10, 0, 10, 5, 14, 9);
+        Blob(graphics, cream, fur, 26, 9,
+            37, -5, 36, -16, 45, -24, 50, -11, 42, 8, 32, 13,
+            29, 13, 27, 12, 26, 9);
+        Stroke(graphics, Outline, 8, -31, -18, -28, -4, -24, 13);
+        Stroke(graphics, velvet, 5.5f, -31, -18, -28, -4, -24, 13);
+        Stroke(graphics, Outline, 8, 24, -22, 31, -13, 41, -10);
+        Stroke(graphics, velvet, 5.5f, 24, -22, 31, -13, 41, -10);
+        Oval(graphics, Color.Gold, Color.DarkGoldenrod, 34, -12, 9, 10, 1);
+
+        GraphicsState head = graphics.Save();
+        TiltAt(graphics, 36, -32, 4 * curl);
+        Color antler = Color.FromArgb(96, 57, 43);
+        Stroke(graphics, antler, 3.7f, 38, -43, 34, -55, 35, -70, 45, -77);
+        Stroke(graphics, antler, 2.6f, 35, -62, 44, -63, 52, -70);
+        Stroke(graphics, antler, 4.5f, 28, -41, 24, -53, 16, -63, 14, -77);
+        Stroke(graphics, antler, 2.9f, 24, -54, 11, -56, 5, -64);
+        Stroke(graphics, antler, 2.8f, 17, -66, 24, -72, 25, -79);
+        Blob(graphics, fur, shade, 29, -38, 20, -38, 9, -43, 7, -49,
+            17, -54, 27, -50, 33, -43, 34, -41, 32, -39, 29, -38);
+        Blob(graphics, cream, shade, 27, -42, 20, -43, 15, -45, 13, -47,
+            18, -48, 24, -47, 28, -44, 29, -43, 28, -42, 27, -42);
+        Blob(graphics, fur, shade, 24, -38,
+            28, -49, 43, -52, 51, -41, 56, -34, 65, -36, 72, -32,
+            81, -24, 71, -15, 60, -16, 51, -15, 46, -20, 38, -21,
+            28, -21, 21, -28, 24, -38);
+        Blob(graphics, cream, fur, 49, -24, 58, -25, 66, -29, 75, -29,
+            78, -22, 68, -16, 60, -17, 55, -17, 51, -20, 49, -24);
+        Oval(graphics, Color.Ivory, cream, 42, -39, 10, 9, 0.8f);
+        Oval(graphics, Outline, Outline, 48, -37, 4, 5, 0);
+        Stroke(graphics, shade, 1.8f, 42, -42, 46, -43, 50, -41);
+        Stroke(graphics, shade, 1.4f, 55, -23, 61, -22, 65, -24);
+        Oval(graphics, Color.FromArgb(255, 75, 67), velvet, 69, -33, 12, 10, 0.9f);
+        Oval(graphics, Color.MistyRose, Color.Salmon, 72, -32, 4, 3, 0);
+        graphics.Restore(head);
+        for (int index = 0; index < 4; index++)
+        {
+            double drift = phase * 0.9 + index * 1.7;
+            float progress = (float)(drift / 4 - Math.Floor(drift / 4));
+            float x = -45 - progress * 62, y = 30 + index * 6 + progress * 16;
+            using (var pen = new Pen(Color.FromArgb((int)(210 * (1 - progress)), 255, 223, 130), 1.4f))
+            {
+                graphics.DrawLine(pen, x - 3, y, x + 3, y);
+                graphics.DrawLine(pen, x, y - 4, x, y + 4);
+            }
+        }
+    }
+
+    private static void DeerLeg(Graphics graphics, Color color, float x, float y, int direction, float swing, float curl)
+    {
+        float kneeX = x + direction * (13 + 7 * swing);
+        float kneeY = y + 13 - 5 * curl;
+        float footX = kneeX + direction * (11 + 6 * swing);
+        float footY = y + 21 - 10 * curl;
+        Stroke(graphics, Outline, 8, x, y, kneeX, kneeY, footX, footY);
+        Stroke(graphics, color, 5.7f, x, y, kneeX, kneeY, footX, footY);
+        Stroke(graphics, Outline, 5.5f, footX, footY, footX + direction * 5, footY - 1);
+    }
+
     internal static Pose Interpolate(Pose from, Pose to, float amount)
     {
         return new Pose
@@ -99,7 +196,7 @@ internal static class GrinchSprites
         };
     }
 
-    internal static void DrawGrinch(Graphics graphics, Pose pose, float lean)
+    internal static void DrawGrinch(Graphics graphics, Pose pose, float lean, bool hanging = false)
     {
         float rise = pose.Rise;
         Leg(graphics, 69, 100 + rise, pose.RearFoot.X, pose.RearFoot.Y, false);
@@ -129,13 +226,16 @@ internal static class GrinchSprites
         Oval(graphics, TrimLight, TrimDark, 92, 88, 5, 5, 0.7f);
         graphics.Restore(body);
 
-        Arm(graphics, 63, 67 + rise, pose.FrontHand.X, pose.FrontHand.Y + rise, true);
+        if (!hanging)
+            Arm(graphics, 63, 67 + rise, pose.FrontHand.X, pose.FrontHand.Y + rise, true);
 
         GraphicsState head = graphics.Save();
         graphics.TranslateTransform(76, 48 + rise);
         graphics.RotateTransform(pose.HeadAngle);
         DrawHead(graphics, pose.Laugh);
         graphics.Restore(head);
+        if (hanging)
+            Arm(graphics, 63, 67 + rise, pose.FrontHand.X, pose.FrontHand.Y + rise, true);
         graphics.Restore(torso);
     }
 
